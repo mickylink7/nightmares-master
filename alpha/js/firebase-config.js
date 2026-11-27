@@ -1,0 +1,2 @@
+export const firebaseConfig = {apiKey:'AIzaSyDSk0eItaB3zbxq73PgeJUXIGAWTe4qIek',authDomain:'nightmares-companion.firebaseapp.com',projectId:'nightmares-companion',storageBucket:'nightmares-companion.firebasestorage.app',messagingSenderId:'998291891825',appId:'1:998291891825:web:2a398e99f5433f2a14ddd0',databaseURL:'https://nightmares-companion-default-rtdb.europe-west1.firebasedatabase.app'};
+export const masterUid = 'cxGyYjPzcqdTcDN1PrTHWDSlete2';
