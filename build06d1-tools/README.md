@@ -1,0 +1,32 @@
+# Master Companion 0.2.0 RC — 06D1 / Communications
+
+Baseline: 5c1c352f1450011d8a5d35d0815987e2f28639f6 (06C CLOSED, real archive revision 2, empty). This is the first increment of 06D, not the integrated Player Companion 2.0.0 release. Additive paths: alpha-020-b06d1-rc, player-020-b06d1-lab, build06d1-tools. No files in either prior app are replaced, no server settings changed.
+
+## What is implemented
+- Master sends a private message to one active associated PG or a broadcast to every active associated PG, atomically in the Master aggregate. Recipient names shown from roster; paths use immutable PG IDs. No unbound recipients. Message length 1–500 trimmed characters; 1000 total recipient deliveries (including historical/archived PGs), enforced by application only. No automatic deletion. These are provisional capacity limits for this RC, to review before release. If a send is not confirmed, inspect the history before resending (a disconnect can obscure a committed write).
+- Player Communications Lab uses 06C identity reader, subscribes only to its PG mailbox and acknowledges an unread message with a transaction on its read flag, applyLocally:false. Server rules restrict the only player write to false -> true at that exact owned/active PG. Master revision advances on Master actions, not receipts; same-revision receipt updates are accepted and displayed monotonically. An acknowledgment is a user's explicit action, not proof they read the text. No OS/background push, message editing or Player-to-Master replies here.
+- Archiving or unbinding removes access; Master retains historical messages. A new PG does not inherit messages from the prior PG. Explicit reassignment of the same PG to a different UID gives the new controller access to that PG's history; messages are addressed to PGs, not account holders. The client clears visible inbox on disconnect, revocation or logout; already seen information cannot be recalled and the SDK may expose cached snapshots during reconnection.
+- Backup envelope v3 includes inboxes and read flags, retained in the same aggregate as the roster and bindings. Old v1/v2 backup accepted if compatible with destination; cannot erase nonempty inboxes. v3 explicit full restore can replace message history, read flags and authorization state; review warnings. Canonical full snapshot comparison prevents restore over a concurrent receipt even if Master revision is unchanged. Backups are private plaintext and SHA-256 is integrity, not authenticity. Existing 4 MiB limit remains; large aggregate may exceed it even with message cap. Older 06C clients reject archives with messages; use 06D1+ when activated.
+- Real sessions, invites, EXP/level-up notification and full Player 2.0.0 PWA integration remain out of scope. Stable Player 1.0.0 is untouched, including storage and service worker. Zero paid dependencies.
+
+## Test commands from repository root
+```
+node --test .\build06d1-tools\test_environment.mjs .\build06d1-tools\test_backup.mjs .\build06d1-tools\test_bindings.mjs .\build06d1-tools\test_messages.mjs
+```
+Expected: 139 tests (109 adapted 06C regression, 30 communications). Fake SDK and pure logic, not real Firebase. Structural candidate tests (8) use separate lab JSONs:
+```
+python -B .\build06d1-tools\test_message_rules.py "$lab\rules-b06c-reference.json" "$lab\database.rules.json"
+```
+Optional Playwright test `python -B .\build06d1-tools\test_browser.py` requires Playwright/Chromium. It was blocked by browser administrator policy at initial navigation in build environment; not passed. Manual local UI validation required.
+
+## Local smoke test (no network, no credentials)
+`python -m http.server 8000 --bind 127.0.0.1`. Use same browser profile and same hostname for all tabs:
+- http://localhost:8000/alpha-020-b06d1-rc/?preview=1
+- http://localhost:8000/player-020-b06d1-lab/?preview=1 (two tabs)
+Master loads seven demo PG, binds local-test-1 to PG 1 and local-test-2 to PG 2. Simulate respective UID in each lab tab. Send private message to PG 1; PG 2 must not see it. Broadcast to both associated PGs (not unbound five); confirm each independently. Check Master receipt updates and revision unchanged on read. Export backup v3 and check message history and read flags. Revoke first association; its lab clears; second unaffected. Archive PG 1, create new PG and reuse UID; lab shows new PG with no prior message. Old PG history visible to Master. Reload all, verify data persistence and old 06C preview unchanged. Local simulation uses shared localStorage with Web Locks and is NOT an authorization test. No real data or credentials in local preview.
+
+## Candidate rules / deployment gate
+The separate emulator ZIP includes exact reviewed 06C rules reference and 06D1 candidate. The generator `prepare_message_rules.py` accepts only the full exact 06C structure (canonical hash, whitespace ignored) and writes a new separate file. Only master .validate revision condition and inbox subtree change. Player leaf write does not grant aggregate writes; Master remains trusted and application enforces full consistency, message cap, valid recipient creation, and restore semantics. Test the candidate against the actual Firebase evaluator in the isolated demo project; do not publish from this package. The 53 emulator cases are not executed in the build environment. After local/emulator acceptance, freshly export production rules, generate a fresh candidate, compare against lab fixture, review and run pre/post deployment checks. Positive cloud recipient and revocation tests deferred until separately authorized accounts and isolated fixtures are ready. Keep real archive empty at revision 2 in 06D1 cloud smoke test unless explicitly authorized otherwise. No GitHub push or Firebase deployment is performed by this package.
+
+## Receipt transaction hotfix
+The SDK may initially supply null for an existing value when no cached data is available. The receipt transaction proposes true for null or false and aborts for any other value or changed identity; existing server rules still require an existing false flag, matching active owner and true result. No rule change. Three additional mocked SDK tests and four additional emulator cases cover cold cache/retry, missing receipt, already read, other owner and simultaneous confirmations. The original emulator success case now asserts the initial server read before attempting the transaction.

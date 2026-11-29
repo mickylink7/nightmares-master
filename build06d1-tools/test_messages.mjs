@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {transition,bindingTransition} from '../alpha-020-b06d1-rc/js/transaction.js';
+import {validateArchive,makeBackup,verifyBackup,restoreTransition} from '../alpha-020-b06d1-rc/js/backup.js';
+import {makeBackup as oldBackup,validateArchive as oldValidate} from '../alpha-020-b06c-rc/js/backup.js';
+import {acknowledge,ownInbox,mergeReceipts,deliveryCount} from '../alpha-020-b06d1-rc/js/messages.js';
+import {createInboxReader} from '../alpha-020-b06d1-rc/js/inbox-reader.js';
+import {MASTER_PATH} from '../alpha-020-b06d1-rc/js/environment.js';
+const A='account-a',B='account-b',P='pg-a',Q='pg-b',t=1700000000000;
+const base=transition(null,0,[{type:'ADD_PLAYER',id:P,name:'PG A',level:1,baseXp:0},{type:'ADD_PLAYER',id:Q,name:'PG B',level:1,baseXp:0},{type:'BIND',uid:A,pg:P},{type:'BIND',uid:B,pg:Q}]);
+const cmd=(recipients=[P],id='msg-a')=>({type:'SEND_MESSAGE',id,recipients,text:'Segreto A',at:t});
+const send=(s=base,c=cmd())=>bindingTransition(s,s.revision,[c]);
+const mailed=send();
+const clone=structuredClone;
+test('private send targets immutable PG ID, creates unread delivery, increments revision once',()=>{assert.equal(mailed.revision,2);assert.deepEqual(mailed.inboxes,{[P]:{'msg-a':{text:'Segreto A',createdAt:t,read:false}}});assert.equal(deliveryCount(base),0);});
+test('broadcast creates independent per-character receipts in one master revision',()=>{const s=send(base,cmd([P,Q]));assert.equal(s.revision,2);assert.equal(deliveryCount(s),2);acknowledge(s,A,P,'msg-a');assert.equal(s.inboxes[Q]['msg-a'].read,false);});
+test('invalid recipients rejected without partial send',()=>{for(const r of [[],[P,P],[P,'pg-unknown']])assert.throws(()=>send(base,cmd(r)));assert.equal(deliveryCount(base),0);});
+test('unbound and archived recipients rejected',()=>{let s=transition(base,1,[{type:'UNBIND',uid:A,pg:P}]);assert.throws(()=>send(s),/UNBOUND_RECIPIENT/);s=transition(s,2,[{type:'ARCHIVE_PLAYER',pg:P,reason:'deceased'}]);assert.throws(()=>send(s),/UNBOUND_RECIPIENT/);});
+test('empty or excessive message, unsafe ID or invalid time rejected',()=>{for(const bad of [{text:' '},{text:'x'.repeat(501)},{id:'__proto__'},{at:0}])assert.throws(()=>send(base,{...cmd(),...bad}));});
+test('same message action ID rejected, including when recipient changes',()=>assert.throws(()=>send(mailed,cmd([Q])),/MESSAGE_EXISTS/));
+test('stale master revision rejected',()=>assert.throws(()=>bindingTransition(mailed,1,[cmd([P],'msg-b')]),/REVISION_CONFLICT/));
+test('own mailbox projection fails closed for other user and PG',()=>{assert.equal(Object.keys(ownInbox(mailed,A,P)).length,1);assert.throws(()=>ownInbox(mailed,B,P),/NOT_BOUND/);assert.throws(()=>ownInbox(mailed,A,Q),/NOT_BOUND/);});
+test('acknowledgment is monotonic and does not change master revision',()=>{const s=acknowledge(clone(mailed),A,P,'msg-a');assert.equal(s.revision,2);assert.equal(s.inboxes[P]['msg-a'].read,true);assert.throws(()=>acknowledge(s,A,P,'msg-a'),/ALREADY_READ/);assert.throws(()=>acknowledge(s,A,P,'msg-missing'),/UNKNOWN_MESSAGE/);});
+test('retirement and reassignment preserve historical message but new PG starts empty',()=>{let s=transition(mailed,2,[{type:'ARCHIVE_PLAYER',pg:P,reason:'deceased'}]);s=transition(s,3,[{type:'ADD_PLAYER',id:'pg-new',name:'Nuovo'},{type:'BIND',uid:A,pg:'pg-new'}]);assert.throws(()=>ownInbox(s,A,P),/NOT_BOUND/);assert.deepEqual(ownInbox(s,A,'pg-new'),{});assert.equal(s.inboxes[P]['msg-a'].text,'Segreto A');});
+test('later master transaction retains player receipt',()=>{const s=acknowledge(clone(mailed),A,P,'msg-a');const next=send(s,cmd([Q],'msg-b'));assert.equal(next.inboxes[P]['msg-a'].read,true);});
+test('same revision late snapshot cannot regress confirmed receipt',()=>{const s=acknowledge(clone(mailed),A,P,'msg-a');assert.equal(mergeReceipts(s,mailed).inboxes[P]['msg-a'].read,true);assert.equal(mergeReceipts(s,{...mailed,revision:3}).inboxes[P]['msg-a'].read,false);});
+test('backup v3 roundtrips message text and receipts',async()=>{const s=acknowledge(clone(mailed),A,P,'msg-a');const b=await makeBackup(s,'campaign',t);assert.equal(b.backupVersion,3);assert.deepEqual((await verifyBackup(b,'campaign')).archive,s);});
+test('legacy v2 backup accepted on empty messages but cannot silently erase inboxes',async()=>{const b=await oldBackup(base,'campaign',t);assert.equal((await verifyBackup(b,'campaign')).backupVersion,2);assert.throws(()=>restoreTransition(mailed,mailed,b.archive,2),/LEGACY_MESSAGES_MISSING/);assert.equal(restoreTransition(base,base,b.archive,2).revision,2);});
+test('old 06C fails closed on new inbox schema',()=>assert.throws(()=>oldValidate(mailed),/INVALID_SCHEMA/));
+test('receipt change between pre-restore check and transaction invalidates restore',()=>{const after=acknowledge(clone(mailed),A,P,'msg-a');assert.throws(()=>restoreTransition(after,mailed,base),/REVISION_CONFLICT/);});
+test('v3 full restore can replace message states and increments master revision',()=>{const after=acknowledge(clone(mailed),A,P,'msg-a');const next=restoreTransition(after,after,mailed);assert.equal(next.revision,3);assert.equal(next.inboxes[P]['msg-a'].read,false);});
+test('malformed or orphaned inbox and excess archive deliveries rejected',()=>{for(const mutate of [s=>s.inboxes[P]['msg-a'].read=0,s=>s.inboxes[P]['msg-a'].extra=true,s=>s.inboxes['pg-unknown']=s.inboxes[P],s=>s.inboxes[P]={},s=>s.inboxes[P]=Object.fromEntries(Array.from({length:1001},(_,i)=>['msg-'+i,{text:'x',createdAt:t,read:false}]))]){const s=clone(mailed);mutate(s);assert.throws(()=>validateArchive(s));}});
+function mock(values=[false],beforeAttempt=()=>{}){const auth={currentUser:{uid:A}},list=[],events=[],writes=[];let denied=false;const d={ref:(_,p)=>p,onValue:(path,fn,err)=>{const entry={path,fn,err,closed:false};list.push(entry);return()=>{entry.closed=true;};},runTransaction:async(path,fn,options)=>{writes.push({path,options});if(denied)throw Error('PERMISSION_DENIED');let v;for(const [i,old] of values.entries()){beforeAttempt(i);v=fn(old);if(v===undefined)break;}return {committed:v===true,snapshot:{val:()=>v}};}};const reader=createInboxReader(d,{},auth,s=>events.push(s));return {reader,auth,list,events,writes,deny:()=>denied=true};}
+const identity=(id=P)=>({status:'bound',character:{id,name:'PG',level:1}});
+test('reader subscribes to exact mailbox only after verified identity',()=>{const m=mock();m.reader.setIdentity({status:'unbound'});assert.equal(m.list.length,0);m.reader.setIdentity(identity());assert.equal(m.list[0].path,MASTER_PATH+'/inboxes/'+P);m.reader.setIdentity(identity());assert.equal(m.list.length,1);});
+test('revocation and disconnect remove mailbox and ignore late data',()=>{const m=mock();m.reader.setIdentity(identity());m.list[0].fn({val:()=>mailed.inboxes[P]});m.reader.setIdentity({status:'unbound'});assert.equal(m.list[0].closed,true);m.list[0].fn({val:()=>mailed.inboxes[P]});assert.deepEqual(m.events.at(-1),{status:'idle',messages:{}});});
+test('new PG has separate listener; old callback ignored',()=>{const m=mock();m.reader.setIdentity(identity());m.reader.setIdentity(identity(Q));m.list[0].fn({val:()=>mailed.inboxes[P]});m.list[1].fn({val:()=>null});assert.equal(m.list[1].path,MASTER_PATH+'/inboxes/'+Q);assert.deepEqual(m.events.at(-1),{status:'ready',messages:{}});});
+test('reader ack targets exact receipt and disables optimistic transaction',async()=>{const m=mock();m.reader.setIdentity(identity());m.list[0].fn({val:()=>mailed.inboxes[P]});assert.equal(await m.reader.ack('msg-a'),true);assert.deepEqual(m.writes,[{path:MASTER_PATH+'/inboxes/'+P+'/msg-a/read',options:{applyLocally:false}}]);});
+test('reader never reports success on server denial or invalid message ID',async()=>{const m=mock();m.reader.setIdentity(identity());m.list[0].fn({val:()=>mailed.inboxes[P]});await assert.rejects(m.reader.ack('unknown'),/NOT_READY/);m.deny();await assert.rejects(m.reader.ack('msg-a'),/PERMISSION_DENIED/);});
+test('reader rejects unsafe PG, reserved and local UID on cloud',()=>{const m=mock();m.reader.setIdentity(identity('../other'));m.auth.currentUser={uid:'local-test-1'};m.reader.setIdentity(identity());assert.equal(m.list.length,0);});
+test('reader clears inbox on permission denial or malformed data',()=>{const m=mock();m.reader.setIdentity(identity());m.list[0].fn({val:()=>mailed.inboxes[P]});m.list[0].err();assert.deepEqual(m.events.at(-1),{status:'denied',messages:{}});m.reader.setIdentity(identity());m.list[1].fn({val:()=>({bad:true})});assert.deepEqual(m.events.at(-1),{status:'denied',messages:{}});});
+// Exercise the real Master adapter with a fake SDK that simulates a concurrent receipt.
+import {createCloud} from '../alpha-020-b06d1-rc/js/cloud-store.js';
+import {firebaseConfig,masterUid} from '../alpha-020-b06d1-rc/js/firebase-config.js';
+async function masterMock(state,{race=false,deny=false}={}){
+ let raw=clone(state),change;const listeners=new Map(),auth={currentUser:{uid:masterUid}};const snap=()=>({val:()=>clone(raw)});let writes=0;
+ const a={initializeAuth:()=>auth,onAuthStateChanged:(_,fn)=>change=fn};
+ const d={forceWebSockets(){},getDatabase:()=>({}),ref:(_,p)=>p,onValue:(p,f)=>{listeners.set(p,f);return()=>listeners.delete(p);},get:async p=>{assert.equal(p,MASTER_PATH);return snap();},runTransaction:async(p,fn,opt)=>{writes++;assert.equal(p,MASTER_PATH);assert.equal(opt.applyLocally,false);if(deny)throw Error('PERMISSION_DENIED');if(race)raw=acknowledge(raw,A,P,'msg-a');const next=fn(clone(raw));if(next===undefined)return {committed:false,snapshot:snap()};raw=next;return {committed:true,snapshot:snap()};}};
+ const api=await createCloud(()=>{},()=>{},()=>{},()=>{},async()=>[{initializeApp:()=>({})},a,d],firebaseConfig,masterUid);await change(auth.currentUser);listeners.get('.info/connected')({val:()=>true});listeners.get('.info/serverTimeOffset')({val:()=>0});listeners.get(MASTER_PATH)(snap());return {api,raw:()=>raw,writes:()=>writes};
+}
+test('Master cloud adapter sends through one full-archive transaction and preserves concurrent receipt',async()=>{const m=await masterMock(mailed,{race:true});const s=await m.api.submit(2,[cmd([Q],'msg-b')]);assert.equal(m.writes(),1);assert.equal(s.revision,3);assert.equal(s.inboxes[P]['msg-a'].read,true);assert.equal(s.inboxes[Q]['msg-b'].read,false);});
+test('Master cloud adapter does not report a denied send as success',async()=>{const m=await masterMock(base,{deny:true});await assert.rejects(m.api.submit(1,[cmd()]),/PERMISSION_DENIED/);assert.equal(deliveryCount(m.raw()),0);});
+
+// Cold cache may report null before the server supplies the actual value.
+test('receipt reader proposes true on cold null then retries false',async()=>{const m=mock([null,false]);m.reader.setIdentity(identity());m.list[0].fn({val:()=>mailed.inboxes[P]});assert.equal(await m.reader.ack('msg-a'),true);});
+test('receipt reader aborts if server retry finds already confirmed flag',async()=>{const m=mock([null,true]);m.reader.setIdentity(identity());m.list[0].fn({val:()=>mailed.inboxes[P]});await assert.rejects(m.reader.ack('msg-a'),/RECEIPT_NOT_CONFIRMED/);});
+test('receipt reader aborts when identity changes during transaction retry',async()=>{const m=mock([null,false],i=>{if(i===1)m.reader.setIdentity({status:'unbound'});});m.reader.setIdentity(identity());m.list[0].fn({val:()=>mailed.inboxes[P]});await assert.rejects(m.reader.ack('msg-a'),/IDENTITY_CHANGED/);});
