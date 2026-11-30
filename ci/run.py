@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -26,6 +27,15 @@ def tap(log, expected):
     want = {"tests": str(expected), "pass": str(expected), "fail": "0", "skipped": "0", "cancelled": "0", "todo": "0"}
     require(summary == want, f"Incomplete or nonpassing TAP report in {log.name}")
     return expected
+
+
+def player_checks(log, suite):
+    lines = log.read_text(encoding="utf-8").splitlines()
+    count = SUITES["expected"][suite]
+    summary = {"PASS": count, "FAIL": 0, "SKIPPED": 0, "BLOCKED": 0}
+    require(json.dumps(summary) in lines and sum(line.startswith("PASS | ") for line in lines) == count,
+            f"Incomplete Player 06D3 report: {suite}")
+    return count
 
 
 def project_js_tests(work):
@@ -134,7 +144,15 @@ def firebase(logs):
         capture([node, executable, "emulators:exec", "--project", FIXTURES["demo_project"], "--only",
                  "database", "--config", work / "firebase.json", "node --test --test-reporter=tap test-rules.mjs"],
                 log, cwd=work, env=env, timeout=180)
-    return {"firebase": tap(log, SUITES["expected"]["firebase"])}, {
+        auth_log = logs / "firebase-b06d3-auth.log"
+        args = [sys.executable, "-B", str(CI / "b06d3/test_auth.py")]
+        command = subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
+        config = work / "firebase-auth.json"
+        shutil.copyfile(CI / "b06d3/firebase.json", config)
+        capture([node, executable, "emulators:exec", "--project", FIXTURES["demo_project"], "--only",
+                 "auth,database", "--config", config, command], auth_log, cwd=work, env=env, timeout=210)
+    return {"firebase": tap(log, SUITES["expected"]["firebase"]),
+            "firebase_b06d3": player_checks(auth_log, "firebase_b06d3")}, {
         "node": actual_node, "java": java, "emulator": EMULATOR_VERSION, "emulator_sha256": EMULATOR_SHA,
         "npm_lock_sha256": hash_bytes(lock), **package_versions,
     }
@@ -172,7 +190,10 @@ def browser(logs, executable):
     extended = json.loads((logs / "playwright-preview.txt").read_text(encoding="utf-8").strip().splitlines()[-1])
     require(extended == {"PASS": 22, "FAIL": 0, "SKIPPED": 0, "BLOCKED": 0}, "Extended browser checks incomplete")
     require((logs / "playwright-preview-migration.txt").read_text(encoding="utf-8").startswith("PASS | "), "Migration check incomplete")
-    return {"browser_packaged": 9, "browser_extended": extended["PASS"], "browser_migration": 1}, {"playwright": actual}
+    player_log = logs / "playwright-player-b06d3.log"
+    capture([sys.executable, "-B", CI / "b06d3/test_player.py", "--chrome", chrome], player_log, env=env)
+    return {"browser_packaged": 9, "browser_extended": extended["PASS"], "browser_migration": 1,
+            "browser_b06d3": player_checks(player_log, "browser_b06d3")}, {"playwright": actual}
 
 
 def gate(logs):

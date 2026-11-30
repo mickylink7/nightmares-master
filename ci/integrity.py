@@ -61,6 +61,11 @@ def review_new_files():
     git("merge-base", "--is-ancestor", base, "HEAD")
     git("diff", "--check", base)
     require(not git("diff", "--name-only", "--diff-filter=DMRT", base).strip(), "Protected baseline file modified")
+    adoption = "2017d650b2ed5cb69fcbaa6b4a4fb0d408b663de"
+    git("merge-base", "--is-ancestor", adoption, "HEAD")
+    changed = set(git("diff", "--name-only", "--diff-filter=CDMRTUXB", adoption).decode().splitlines())
+    require(changed <= {".github/workflows/nightmares-ci.yml", "ci/integrity.py", "ci/run.py", "ci/suites.json"},
+            "File outside the permitted CI extension modified")
     added = set(git("diff", "--name-only", "--diff-filter=A", base).decode().splitlines())
     added.update(git("ls-files", "--others", "--exclude-standard").decode().splitlines())
     sensitive = re.compile(
@@ -68,10 +73,18 @@ def review_new_files():
         r"ya29\.[\w-]{16,}|GOCSPX-[\w-]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|"
         r"eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{8,}|(?:AKIA|ASIA)[A-Z0-9]{16}"
     )
-    for filename in sorted(added):
+    icons = {
+        "player-200-b06d3-rc/icon-192.png": "cea557049376760258b87efa49eaf14af16519e569092b1a16d5c4d671fb015b",
+        "player-200-b06d3-rc/icon-512.png": "5bea8a94330b6bf35e4e11524ffb6184888dbb713d31bf6dad2be476615cad41",
+    }
+    from common import hash_bytes
+    for filename in sorted(added | changed):
         path = PurePosixPath(filename)
         require(not set(path.parts) & {"node_modules", "__pycache__", ".cache", ".firebase"}, f"Unexpected build output: {filename}")
         require(path.suffix not in {".zip", ".log", ".tap", ".jar", ".bak"}, f"Unexpected artifact: {filename}")
+        if filename in icons:
+            require(hash_bytes((ROOT / filename).read_bytes()) == icons[filename], "Stable PWA icon changed")
+            continue
         text = (ROOT / filename).read_text(encoding="utf-8-sig")
         require(not sensitive.search(text), f"Sensitive-value pattern: {filename}")
         require(not any(value in text for value in source_identity_mapping()), f"Operational UID in new file: {filename}")
@@ -90,6 +103,10 @@ def verify():
         "database": {"host": "127.0.0.1", "port": 9000}, "ui": {"enabled": False}, "singleProjectMode": True,
     }}, "Firebase configuration exceeds single loopback database")
     require(FIXTURES["demo_project"].startswith("demo-"), "Firebase project must be a demo")
+    auth = json.loads((CI / "b06d3/firebase.json").read_bytes())
+    expected = json.loads(json.dumps(config))
+    expected["emulators"]["auth"] = {"host": "127.0.0.1", "port": 9099}
+    require(auth == expected, "Player Authentication emulator must be isolated on loopback")
     tests = (LAB / "test-rules.mjs").read_text(encoding="utf-8-sig")
     require(f"projectId='{FIXTURES['demo_project']}'" in tests and "127.0.0.1:9000" in tests, "Firebase test isolation missing")
     return {"required_jobs": workflow(), "reviewed_new_files": review_new_files(), "loopback_fixtures": True}
