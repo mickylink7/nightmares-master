@@ -23,7 +23,19 @@ h1,h2{font-family:Georgia,'Times New Roman',serif;font-weight:600;letter-spacing
 .campaign form:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px;align-items:end}
 .campaign form input{width:100%;box-sizing:border-box}.campaign article{border-top:1px solid var(--line);padding:10px 0}
 .campaign article p{white-space:pre-wrap;margin:5px 0}.campaign [role=status]:empty{display:none}.campaign [hidden]{display:none}
-</style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"></head><body><div id="app"></div><div id="modalRoot"></div><div id="toastRoot"></div>
+
+ .session-invite-dialog{width:min(420px,calc(100% - 32px));max-height:calc(100dvh - 32px);box-sizing:border-box;padding:clamp(18px,5vw,28px);border:1px solid var(--accent);border-radius:16px;background:#202226;color:var(--text,#f4efe5)}
+ .session-invite-dialog::backdrop{background:rgba(5,7,10,.78)}.session-invite-dialog h2{margin:0 0 8px;color:var(--accent)}
+ .session-invite-dialog p{margin:0 0 16px}.session-invite-dialog [role=status]{margin:12px 0 0}.session-invite-dialog [role=status]:empty{display:none}
+ .session-invite-dialog button{min-height:44px}.campaign .campaign-mail-card{margin-top:10px;border:1px solid #575149;border-radius:10px;padding:12px}
+ .campaign .campaign-mail-date{display:block;color:#c8bcab}.campaign .campaign-mail-card p{margin:8px 0 10px}.campaign .campaign-mail-card button{min-height:44px}
+ </style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"></head><body><div id="app"></div><div id="modalRoot"></div><div id="toastRoot"></div>
+<dialog id="session-invite-dialog" class="session-invite-dialog" aria-labelledby="session-invite-title" aria-describedby="session-invite-description">
+  <h2 id="session-invite-title">Sessione lanciata</h2>
+  <p id="session-invite-description">Il Master ha aperto una nuova sessione di gioco.</p>
+  <button type="button" class="primary full" autofocus>PARTECIPA</button>
+  <p role="status" aria-live="polite"></p>
+</dialog>
 <section id="campaign" class="panel campaign" aria-labelledby="campaign-title">
   <div class="row between">
     <h2 id="campaign-title">Campagna</h2>

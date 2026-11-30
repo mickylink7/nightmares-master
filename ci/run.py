@@ -29,13 +29,14 @@ def tap(log, expected):
     return expected
 
 
-def player_checks(log, suite):
+def player_checks(log, *suites):
     lines = log.read_text(encoding="utf-8").splitlines()
-    count = SUITES["expected"][suite]
+    counts = {suite: SUITES["expected"][suite] for suite in suites}
+    count = sum(counts.values())
     summary = {"PASS": count, "FAIL": 0, "SKIPPED": 0, "BLOCKED": 0}
     require(json.dumps(summary) in lines and sum(line.startswith("PASS | ") for line in lines) == count,
-            f"Incomplete Player 06D3 report: {suite}")
-    return count
+            f"Incomplete Player 06D3 report: {', '.join(suites)}")
+    return counts
 
 
 def project_js_tests(work):
@@ -152,7 +153,7 @@ def firebase(logs):
         capture([node, executable, "emulators:exec", "--project", FIXTURES["demo_project"], "--only",
                  "auth,database", "--config", config, command], auth_log, cwd=work, env=env, timeout=210)
     return {"firebase": tap(log, SUITES["expected"]["firebase"]),
-            "firebase_b06d3": player_checks(auth_log, "firebase_b06d3")}, {
+            **player_checks(auth_log, "firebase_b06d3", "firebase_invite_ack")}, {
         "node": actual_node, "java": java, "emulator": EMULATOR_VERSION, "emulator_sha256": EMULATOR_SHA,
         "npm_lock_sha256": hash_bytes(lock), **package_versions,
     }
@@ -192,8 +193,10 @@ def browser(logs, executable):
     require((logs / "playwright-preview-migration.txt").read_text(encoding="utf-8").startswith("PASS | "), "Migration check incomplete")
     player_log = logs / "playwright-player-b06d3.log"
     capture([sys.executable, "-B", CI / "b06d3/test_player.py", "--chrome", chrome], player_log, env=env)
+    ux_log = logs / "playwright-ux-0052.log"
+    capture([sys.executable, "-B", CI / "b06d3/test_ux.py", "--chrome", chrome], ux_log, env=env)
     return {"browser_packaged": 9, "browser_extended": extended["PASS"], "browser_migration": 1,
-            "browser_b06d3": player_checks(player_log, "browser_b06d3")}, {"playwright": actual}
+            **player_checks(player_log, "browser_b06d3"), **player_checks(ux_log, "browser_ux_0052")}, {"playwright": actual}
 
 
 def gate(logs):

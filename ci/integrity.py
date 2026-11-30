@@ -66,6 +66,13 @@ def review_new_files():
     changed = set(git("diff", "--name-only", "--diff-filter=CDMRTUXB", adoption).decode().splitlines())
     require(changed <= {".github/workflows/nightmares-ci.yml", "ci/integrity.py", "ci/run.py", "ci/suites.json"},
             "File outside the permitted CI extension modified")
+    qualified = "e53c043e530101bf471bc0b06d4eafbf18dc746b"
+    git("merge-base", "--is-ancestor", qualified, "HEAD")
+    ux_changes = set(git("diff", "--name-only", "--diff-filter=CDMRTUXB", qualified).decode().splitlines())
+    require(ux_changes <= {"ci/integrity.py", "ci/run.py", "ci/suites.json", "ci/b06d3/test_player.py",
+                          "ci/b06d3/test_auth.py", "alpha-020-b06d3-rc/README.md",
+                          "player-200-b06d3-rc/index.html", "player-200-b06d3-rc/campaign.mjs", "player-200-b06d3-rc/sw.js"},
+            "Protected qualified file modified")
     added = set(git("diff", "--name-only", "--diff-filter=A", base).decode().splitlines())
     added.update(git("ls-files", "--others", "--exclude-standard").decode().splitlines())
     sensitive = re.compile(

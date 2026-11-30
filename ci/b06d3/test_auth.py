@@ -1,6 +1,7 @@
 """Browser test against isolated Authentication and Realtime Database emulators."""
 import json
 import os
+from copy import deepcopy
 from urllib.request import Request, urlopen
 from urllib.parse import urlsplit
 
@@ -75,6 +76,8 @@ def run():
     uids = list(users.values())
     state = setup_fixture(uids)
     state["inboxes"]["pg-1"]["private"] = {"text": "Riservato sintetico", "createdAt": 2, "read": False}
+    lobby = state.pop("current")
+    invites = state.pop("invites")
     set_state(state)
     with serve() as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(chromium_sandbox=True)
@@ -93,7 +96,29 @@ def run():
                         route.abort()
 
                 ctx.route("**/*", guard)
-                ctx.route_web_socket("**/*", lambda socket: socket.connect_to_server() if urlsplit(socket.url).netloc == "127.0.0.1:9000" else socket.close())
+                retained_join = []
+
+                def route_socket(socket):
+                    if urlsplit(socket.url).netloc != "127.0.0.1:9000":
+                        socket.close()
+                        return
+                    server = socket.connect_to_server()
+
+                    def forward(message):
+                        try:
+                            payload = json.loads(message)
+                        except (ValueError, TypeError):
+                            payload = None
+                        command = payload.get("d") if isinstance(payload, dict) else None
+                        request = command.get("b") if isinstance(command, dict) else None
+                        if isinstance(request, dict) and request.get("p", "").endswith("/synth-ack/joined") and request.get("d") is True:
+                            retained_join.append((server, message))
+                        else:
+                            server.send(message)
+
+                    socket.on_message(forward)
+
+                ctx.route_web_socket("**/*", route_socket)
                 pages = [login(ctx, base, email) for email in users]
                 pages[6].get_by_text("Nessun personaggio associato", exact=False).wait_for()
                 for number, page in enumerate(pages[:6], 1):
@@ -112,6 +137,29 @@ def run():
                 assert not pages[1].get_by_text("Riservato sintetico", exact=True).count()
                 assert get_state()["inboxes"]["pg-1"]["private"]["read"] is True
                 print("PASS | Autorizzazioni inbox, broadcast e ricevuta confermata da RTDB", flush=True)
+
+                state = get_state()
+                state["current"] = {**lobby, "id": "synth-ack"}
+                state["invites"] = {pg: {"synth-ack": deepcopy(box["synth-session"])} for pg, box in invites.items()}
+                set_state(state)
+                dialog = first.get_by_role("dialog", name="Sessione lanciata")
+                expect(dialog).to_be_visible()
+                button(dialog, "PARTECIPA").click()
+                expect(dialog.get_by_text("Conferma in corso…", exact=True)).to_be_visible()
+                expect(button(dialog, "PARTECIPA")).to_be_disabled()
+                assert get_state()["invites"]["pg-1"]["synth-ack"]["joined"] is False
+                # Flush pending browser-protocol events before releasing the retained transaction.
+                first.wait_for_function("document.querySelector('#session-invite-dialog').open")
+                assert len(retained_join) == 1
+                server, message = retained_join.pop()
+                server.send(message)
+                expect(dialog).to_be_hidden()
+                assert get_state()["invites"]["pg-1"]["synth-ack"]["joined"] is True
+                print("PASS | Il modale attende la conferma del server RTDB prima di chiudersi", flush=True)
+
+                state = get_state()
+                state["current"], state["invites"] = lobby, invites
+                set_state(state)
 
                 # Schedule one click per tab for the same instant, then verify all server confirmations.
                 when = first.evaluate("Date.now() + 1500")
@@ -133,6 +181,7 @@ def run():
                 ctx.set_offline(False)
                 expect(first.locator("#campaign-status")).to_contain_text("sincronizzata", timeout=20000)
                 expect(first.locator("#campaign-mail-summary")).to_contain_text("Messaggi")
+                expect(first.get_by_role("dialog", name="Sessione lanciata")).to_be_hidden()
                 assert get_state()["invites"]["pg-6"]["synth-session"]["joined"] is False
                 print("PASS | Riconnessione con aggiornamento, senza adesioni offline", flush=True)
 
@@ -163,7 +212,7 @@ def run():
                 print("PASS | Revoca, morte, sostituzione, conservazione locale e logout", flush=True)
         finally:
             browser.close()
-    print(json.dumps({"PASS": 5, "FAIL": 0, "SKIPPED": 0, "BLOCKED": 0}), flush=True)
+    print(json.dumps({"PASS": 6, "FAIL": 0, "SKIPPED": 0, "BLOCKED": 0}), flush=True)
 
 
 if __name__ == "__main__":

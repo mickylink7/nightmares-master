@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import re
 from threading import Thread
 from urllib.parse import urlsplit
 
@@ -13,7 +14,11 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 PLAYER = "/player-200-b06d3-rc/"
 MASTER = "/alpha-020-b06d2-rc/"
+MASTER_UX = "/alpha-020-b06d3-rc/"
 PREVIEW_KEY = "nightmares-master-b06d2-preview-v1"
+SW = ROOT / PLAYER.lstrip("/") / "sw.js"
+CACHE_VERSION = re.search(r"const CACHE=PREFIX\+'([^']+)';", SW.read_text(encoding="utf-8")).group(1)
+UPDATE = CACHE_VERSION + "-fixture"
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -25,7 +30,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
         if path == PLAYER + "sw.js" and self.update_offer:
-            body = (ROOT / PLAYER.lstrip("/") / "sw.js").read_bytes().replace(b"'rc1'", b"'rc2-fixture'")
+            body = SW.read_bytes().replace(f"'{CACHE_VERSION}'".encode(), f"'{UPDATE}'".encode())
             self.send_response(200)
             self.send_header("Content-Type", "text/javascript")
             self.send_header("Content-Length", str(len(body)))
@@ -40,7 +45,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if not path.startswith((PLAYER, MASTER)) or ".." in path or "%" in path:
+        if not path.startswith((PLAYER, MASTER, MASTER_UX)) or ".." in path or "%" in path:
             self.send_error(404)
             return
         super().do_GET()
@@ -81,9 +86,9 @@ def fixture(page, character="PG dimostrativo 1", stress=3):
     }""", [character, stress])
 
 
-def setup_master(ctx, base):
+def setup_master(ctx, base, path=MASTER):
     master = ctx.new_page()
-    master.goto(base + MASTER + "?preview=1")
+    master.goto(base + path + "?preview=1")
     master.locator("#preview-banner").wait_for()
     button(master, "Personaggi").click()
     button(master, "Carica 7 PG dimostrativi").click()
@@ -154,7 +159,8 @@ def personal(ctx, base):
         expect(page.get_by_text("Aggiornamento disponibile", exact=True)).to_be_visible()
         button(page, "Aggiorna").click()
         button(page, "Applica aggiornamento").click()
-        page.wait_for_function("async () => (await caches.keys()).some(k=>k.endsWith(':rc2-fixture')) && !(await caches.keys()).some(k=>k.endsWith(':rc1'))")
+        page.wait_for_function("async ([next,previous]) => (await caches.keys()).some(k=>k.endsWith(next)) && !(await caches.keys()).some(k=>k.endsWith(previous))",
+                               arg=[":" + UPDATE, ":" + CACHE_VERSION])
         expect(page.locator(".header .name")).to_have_text("Scheda sintetica")
         assert page.evaluate("S.stress") == 4
         assert page.evaluate("caches.has('stable-cache-sentinel')")

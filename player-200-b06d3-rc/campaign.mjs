@@ -1,3 +1,5 @@
+import { createInviteDialog } from './invite-dialog.mjs';
+
 const byId = id => document.getElementById(id);
 const status = byId('campaign-status');
 const report = byId('campaign-action');
@@ -35,6 +37,10 @@ let receive = null;
 let participate = null;
 let eligibility = null;
 const pending = new Set();
+const invitationDialog = createInviteDialog(byId('session-invite-dialog'), id => {
+    if (!live || !navigator.onLine) throw Error('NOT_AVAILABLE');
+    return participate(id);
+}, () => { report.textContent = 'Partecipazione confermata.'; });
 
 function personal(detail) {
     document.dispatchEvent(new CustomEvent('campaign-personal', { detail }));
@@ -66,6 +72,7 @@ function offlinePersonal() {
 }
 
 function clearShared() {
+    invitationDialog.close();
     mail.open = false;
     mail.hidden = mailLink.hidden = session.hidden = true;
     messages.replaceChildren();
@@ -146,6 +153,8 @@ function renderMail(state) {
         const article = document.createElement('article');
         const stamp = document.createElement('small');
         stamp.textContent = new Date(message.createdAt).toLocaleString('it-IT');
+        article.className = 'campaign-mail-card';
+        stamp.className = 'campaign-mail-date';
         article.append(stamp, paragraph(message.text));
         article.append(message.read ? paragraph('Presa visione confermata.') :
             action('Ho preso visione', receive, id, 'Ricevuta confermata.', 'Ricevuta non confermata. Verifica la connessione.'));
@@ -156,6 +165,7 @@ function renderMail(state) {
 function renderSession(state) {
     session.hidden = !live || state.status === 'idle';
     session.replaceChildren();
+    if (session.hidden || state.status !== 'ready') invitationDialog.close();
     if (session.hidden) return;
     if (state.status !== 'ready') {
         session.append(paragraph(state.status === 'loading' ? 'Sessione in verifica…' : 'Sessione non disponibile.'));
@@ -166,12 +176,15 @@ function renderSession(state) {
         session.append(paragraph(`${xp.toLocaleString('it-IT')} EXP totali`));
         if (eligibility(level, xp)) session.append(paragraph('Puoi avanzare di livello! Chiedi conferma al Master.'));
     } else session.append(paragraph('EXP non ancora sincronizzati.'));
-    for (const [id, invite] of Object.entries(state.invites)) {
+    const entries = Object.entries(state.invites);
+    const lobby = entries.find(([, invite]) => invite.state === 'lobby');
+    invitationDialog.show(lobby ? { id: lobby[0], joined: lobby[1].joined } : null, `${uid}:${identity?.id}`);
+    for (const [, invite] of entries) {
         const heading = document.createElement('h3');
         heading.textContent = invite.title;
         session.append(heading);
         if (invite.state === 'lobby' && !invite.joined) {
-            session.append(action('PARTECIPA', participate, id, 'Partecipazione confermata.', 'Partecipazione non confermata. Verifica lo stato.'));
+            session.append(paragraph('Invito alla sessione.'));
         } else if (invite.state === 'lobby') session.append(paragraph('Partecipazione confermata. In attesa del Master.'));
         else session.append(paragraph(invite.joined ? 'Sessione in corso. Partecipante.' : 'Sessione in corso. Non partecipante.'));
     }
