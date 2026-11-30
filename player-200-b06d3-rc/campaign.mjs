@@ -1,4 +1,5 @@
 import { createInviteDialog } from './invite-dialog.mjs';
+import { createMailDialog } from './mail-dialog.mjs';
 
 const byId = id => document.getElementById(id);
 const status = byId('campaign-status');
@@ -37,10 +38,12 @@ let receive = null;
 let participate = null;
 let eligibility = null;
 const pending = new Set();
-const invitationDialog = createInviteDialog(byId('session-invite-dialog'), id => {
+const sessionPopup = byId('session-invite-dialog');
+const mailDialog = createMailDialog(byId('mail-notification-dialog'), sessionPopup, messageCard);
+const invitationDialog = createInviteDialog(sessionPopup, id => {
     if (!live || !navigator.onLine) throw Error('NOT_AVAILABLE');
     return participate(id);
-}, () => { report.textContent = 'Partecipazione confermata.'; });
+}, () => { report.textContent = 'Partecipazione confermata.'; }, mailDialog.hide);
 
 function personal(detail) {
     document.dispatchEvent(new CustomEvent('campaign-personal', { detail }));
@@ -72,6 +75,7 @@ function offlinePersonal() {
 }
 
 function clearShared() {
+    mailDialog.setMessages(null);
     invitationDialog.close();
     mail.open = false;
     mail.hidden = mailLink.hidden = session.hidden = true;
@@ -102,7 +106,7 @@ function renderIdentity(state, account) {
     personal({ blocked: Boolean(account) && stateName !== 'signed-out' });
 }
 
-function action(label, command, id, success, failure) {
+function action(label, command, id, success, failure, feedback) {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = label;
@@ -113,13 +117,13 @@ function action(label, command, id, success, failure) {
         if (epoch !== generation || !live || !navigator.onLine || pending.has(key)) return;
         pending.add(key);
         button.disabled = true;
-        report.textContent = 'Conferma in corso…';
+        feedback.textContent = 'Conferma in corso…';
         try {
             await command(id);
-            if (epoch === generation && live) report.textContent = success;
+            if (epoch === generation && live) feedback.textContent = success;
         } catch {
             if (epoch === generation && live) {
-                report.textContent = failure;
+                feedback.textContent = failure;
                 button.disabled = false;
             }
         } finally {
@@ -135,12 +139,25 @@ function paragraph(text) {
     return element;
 }
 
+function messageCard(id, message, feedback = report) {
+    const article = document.createElement('article');
+    const stamp = document.createElement('small');
+    stamp.textContent = new Date(message.createdAt).toLocaleString('it-IT');
+    article.className = 'campaign-mail-card';
+    stamp.className = 'campaign-mail-date';
+    article.append(stamp, paragraph(message.text));
+    article.append(message.read ? paragraph('Presa visione confermata.') :
+        action('Ho preso visione', receive, id, 'Ricevuta confermata.', 'Ricevuta non confermata. Verifica la connessione.', feedback));
+    return article;
+}
+
 function renderMail(state) {
     mail.hidden = mailLink.hidden = !live || state.status === 'idle';
     if (mail.hidden) mail.open = false;
     messages.replaceChildren();
-    if (mail.hidden) return;
     const entries = Object.entries(state.messages).sort((a, b) => b[1].createdAt - a[1].createdAt);
+    mailDialog.setMessages(!mail.hidden && state.status === 'ready' ? entries : null);
+    if (mail.hidden) return;
     const unread = entries.filter(([, message]) => !message.read).length;
     const summary = unread ? `Messaggi (${unread} da leggere)` : 'Messaggi';
     byId('campaign-mail-summary').textContent = mailLink.textContent = summary;
@@ -149,17 +166,7 @@ function renderMail(state) {
             state.status === 'denied' ? 'Casella non disponibile.' : 'Nessun messaggio.'));
         return;
     }
-    for (const [id, message] of entries) {
-        const article = document.createElement('article');
-        const stamp = document.createElement('small');
-        stamp.textContent = new Date(message.createdAt).toLocaleString('it-IT');
-        article.className = 'campaign-mail-card';
-        stamp.className = 'campaign-mail-date';
-        article.append(stamp, paragraph(message.text));
-        article.append(message.read ? paragraph('Presa visione confermata.') :
-            action('Ho preso visione', receive, id, 'Ricevuta confermata.', 'Ricevuta non confermata. Verifica la connessione.'));
-        messages.append(article);
-    }
+    for (const [id, message] of entries) messages.append(messageCard(id, message));
 }
 
 function renderSession(state) {

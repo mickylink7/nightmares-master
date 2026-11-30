@@ -67,6 +67,13 @@ def button(page, name):
     return page.get_by_role("button", name=name, exact=True)
 
 
+def defer_notifications(page, count):
+    popup = page.get_by_role("dialog", name="Nuova comunicazione", exact=True)
+    for _ in range(count):
+        button(popup, "LEGGI DOPO").click()
+    expect(popup).to_be_hidden()
+
+
 def backup(page, document):
     with page.expect_file_chooser() as chooser:
         button(page, "Importa personaggio").click()
@@ -191,6 +198,8 @@ def shared(ctx, base):
             return sendMessage(s,{id:'broadcast-b',text:'Broadcast sintetico',at:2,recipients:Object.keys(s.players)});
         });
     }""")
+    defer_notifications(player, 2)
+    defer_notifications(players[1], 1)
     player.locator("#campaign-mail-summary").click()
     item = player.locator("article").filter(has_text="Privato sintetico A")
     item.get_by_role("button", name="Ho preso visione").click()

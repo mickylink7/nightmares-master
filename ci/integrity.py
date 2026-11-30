@@ -73,6 +73,13 @@ def review_new_files():
                           "ci/b06d3/test_auth.py", "alpha-020-b06d3-rc/README.md",
                           "player-200-b06d3-rc/index.html", "player-200-b06d3-rc/campaign.mjs", "player-200-b06d3-rc/sw.js"},
             "Protected qualified file modified")
+    approved_ux = "f2fd3c9f343971d23207fd5008ac9cb69d16db2b"
+    git("merge-base", "--is-ancestor", approved_ux, "HEAD")
+    allowed_addendum = {"ci/integrity.py", "ci/run.py", "ci/suites.json", "ci/b06d3/test_player.py", "ci/b06d3/test_ux.py",
+                        "ci/b06d3/test_mail_popup.py", "player-200-b06d3-rc/index.html", "player-200-b06d3-rc/campaign.mjs",
+                        "player-200-b06d3-rc/sw.js", "player-200-b06d3-rc/invite-dialog.mjs", "player-200-b06d3-rc/mail-dialog.mjs"}
+    require(set(git("diff", "--name-only", approved_ux).decode().splitlines()) <= allowed_addendum,
+            "File outside UX-009 modified")
     added = set(git("diff", "--name-only", "--diff-filter=A", base).decode().splitlines())
     added.update(git("ls-files", "--others", "--exclude-standard").decode().splitlines())
     sensitive = re.compile(

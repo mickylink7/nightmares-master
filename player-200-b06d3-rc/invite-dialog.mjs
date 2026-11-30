@@ -1,4 +1,14 @@
-export function createInviteDialog(dialog, join, onSuccess) {
+export function captureDialogEscape(dialog, dismiss = () => {}) {
+    dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
+    dialog.ownerDocument.addEventListener('keydown', event => {
+        if (!dialog.open || event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        dismiss();
+    }, true);
+}
+
+export function createInviteDialog(dialog, join, onSuccess, beforeOpen) {
     const button = dialog.querySelector('button');
     const notice = dialog.querySelector('[role="status"]');
     let invitation = null;
@@ -31,15 +41,11 @@ export function createInviteDialog(dialog, join, onSuccess) {
         close();
         invitation = { id: lobby.id, scope, joined: false, pending: false };
         button.disabled = false;
+        beforeOpen();
         dialog.showModal();
     }
 
-    dialog.addEventListener('cancel', event => event.preventDefault());
-    dialog.ownerDocument.addEventListener('keydown', event => {
-        if (!dialog.open || event.key !== 'Escape') return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-    }, true);
+    captureDialogEscape(dialog);
     button.addEventListener('click', async () => {
         const selected = invitation;
         if (!selected || selected.pending) return;

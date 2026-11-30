@@ -5,7 +5,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-from test_player import MASTER_UX, PLAYER, backup, button, fixture, select, serve, setup_master
+from test_player import MASTER_UX, PLAYER, backup, button, defer_notifications, fixture, select, serve, setup_master
 
 
 def note(text):
@@ -113,6 +113,7 @@ def run(context, base, screens):
     expect(broadcast).to_have_count(1)
     broadcast.get_by_text("0/7 prese visione", exact=True).click()
     expect(broadcast.locator(".message-receipts li")).to_have_count(7)
+    defer_notifications(second, 2)
     second.locator("#campaign-mail-summary").click()
     second.locator("article").filter(has_text="Comunicazione broadcast").get_by_role("button", name="Ho preso visione").click()
     expect(broadcast.get_by_text("1/7 prese visione", exact=True)).to_be_visible()

@@ -27,7 +27,13 @@ h1,h2{font-family:Georgia,'Times New Roman',serif;font-weight:600;letter-spacing
  .session-invite-dialog{width:min(420px,calc(100% - 32px));max-height:calc(100dvh - 32px);box-sizing:border-box;padding:clamp(18px,5vw,28px);border:1px solid var(--accent);border-radius:16px;background:#202226;color:var(--text,#f4efe5)}
  .session-invite-dialog::backdrop{background:rgba(5,7,10,.78)}.session-invite-dialog h2{margin:0 0 8px;color:var(--accent)}
  .session-invite-dialog p{margin:0 0 16px}.session-invite-dialog [role=status]{margin:12px 0 0}.session-invite-dialog [role=status]:empty{display:none}
- .session-invite-dialog button{min-height:44px}.campaign .campaign-mail-card{margin-top:10px;border:1px solid #575149;border-radius:10px;padding:12px}
+ .session-invite-dialog button{min-height:44px}
+ .mail-notification-dialog [hidden]{display:none}
+ .mail-notification-dialog .mail-choices:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+ .mail-notification-dialog .campaign-mail-date{display:block;color:#c8bcab}
+ .mail-notification-dialog .campaign-mail-card p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 12px}
+ .mail-notification-dialog [data-mail-close]{margin-top:14px}
+.campaign .campaign-mail-card{margin-top:10px;border:1px solid #575149;border-radius:10px;padding:12px}
  .campaign .campaign-mail-date{display:block;color:#c8bcab}.campaign .campaign-mail-card p{margin:8px 0 10px}.campaign .campaign-mail-card button{min-height:44px}
  </style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"></head><body><div id="app"></div><div id="modalRoot"></div><div id="toastRoot"></div>
 <dialog id="session-invite-dialog" class="session-invite-dialog" aria-labelledby="session-invite-title" aria-describedby="session-invite-description">
@@ -35,6 +41,16 @@ h1,h2{font-family:Georgia,'Times New Roman',serif;font-weight:600;letter-spacing
   <p id="session-invite-description">Il Master ha aperto una nuova sessione di gioco.</p>
   <button type="button" class="primary full" autofocus>PARTECIPA</button>
   <p role="status" aria-live="polite"></p>
+</dialog>
+<dialog id="mail-notification-dialog" class="session-invite-dialog mail-notification-dialog" aria-labelledby="mail-notification-title" aria-describedby="mail-notification-intro">
+  <h2 id="mail-notification-title">Nuova comunicazione</h2>
+  <p id="mail-notification-intro" data-mail-intro>Hai ricevuto una comunicazione riservata dal Master.</p>
+  <div class="mail-choices" data-mail-choices>
+    <button type="button" class="primary" data-mail-open autofocus>LEGGI</button>
+    <button type="button" data-mail-later>LEGGI DOPO</button>
+  </div>
+  <div data-mail-content hidden></div>
+  <button type="button" data-mail-close hidden>Chiudi comunicazione</button>
 </dialog>
 <section id="campaign" class="panel campaign" aria-labelledby="campaign-title">
   <div class="row between">

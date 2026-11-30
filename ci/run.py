@@ -195,8 +195,11 @@ def browser(logs, executable):
     capture([sys.executable, "-B", CI / "b06d3/test_player.py", "--chrome", chrome], player_log, env=env)
     ux_log = logs / "playwright-ux-0052.log"
     capture([sys.executable, "-B", CI / "b06d3/test_ux.py", "--chrome", chrome], ux_log, env=env)
+    mail_log = logs / "playwright-ux-009.log"
+    capture([sys.executable, "-B", CI / "b06d3/test_mail_popup.py", "--chrome", chrome], mail_log, env=env)
     return {"browser_packaged": 9, "browser_extended": extended["PASS"], "browser_migration": 1,
-            **player_checks(player_log, "browser_b06d3"), **player_checks(ux_log, "browser_ux_0052")}, {"playwright": actual}
+            **player_checks(player_log, "browser_b06d3"), **player_checks(ux_log, "browser_ux_0052"),
+            **player_checks(mail_log, "browser_ux_009")}, {"playwright": actual}
 
 
 def gate(logs):
