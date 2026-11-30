@@ -1,0 +1,22 @@
+{
+  "baseline": "e1dba17d2ad6f0be0653c6723e756bae663ea20c",
+  "build": "06D2",
+  "runtimes": {"node": "24.22.3", "python": "3.14.10", "java": "21", "playwright": "1.65.2"},
+  "master": "alpha-020-b06d2-rc",
+  "player": "player-020-b06d2-lab",
+  "tools": "build06d2-tools",
+  "legacy_master": ["alpha-020-b06b-rc", "alpha-020-b06c-rc", "alpha-020-b06d1-rc"],
+  "legacy_player": "player-020-b06d1-lab",
+  "javascript_files": [
+    "test_environment.mjs", "test_backup.mjs", "test_bindings.mjs", "test_messages.mjs", "test_sessions.mjs"
+  ],
+  "expected": {
+    "javascript": 165, "python": 12, "firebase": 71,
+    "browser_packaged": 9, "browser_extended": 22, "browser_migration": 1
+  },
+  "required_jobs": {
+    "integrity": [], "javascript": ["javascript"], "python": ["python"],
+    "firebase": ["firebase"], "playwright": ["browser_packaged", "browser_extended", "browser_migration"],
+    "audit": []
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "demo_project": "demo-nightmares-b06d2",
+  "identities": {
+    "master": "NightmaresCISyntheticMaster1",
+    "reserved_player": "NightmaresCISyntheticPlayer1"
+  },
+  "fixtures": {
+    "rules-b06d1-reference.json": {
+      "fixture_sha256": "c0d7a19931b6b905cb3b9614ab2df0aaa0e5cf650239e9e346a40d108ed1812f",
+      "fixture_sha256_canonical": "b686d28b1259fd2906ee6b191338aaf3a7030c8e6d65bb046b6c461763cb5958"
+    },
+    "database.rules.json": {
+      "fixture_sha256": "90e0557fa8a668c18b9c0d946fac24d5509c6cecba50d54f130b2c757056481c",
+      "fixture_sha256_canonical": "5f378020d933c04871ffa91f2a03ad5b8f3abe4cbd140cedf2b8bc2460927347"
+    }
+  }
+}

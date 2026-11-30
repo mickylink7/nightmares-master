@@ -1,0 +1,232 @@
+name: Nightmares CI
+on:
+  push:
+    branches: [infra/ci-cd-automation, 'develop/**', 'release/**']
+  pull_request:
+    branches: [main, 'develop/**', 'release/**']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+env:
+  PYTHONUTF8: '1'
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  integrity:
+    name: Repository Integrity
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      result: ${{ steps.check.outputs.result }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14.10'
+      - name: Install pinned Python dependencies
+        run: python -m pip install --disable-pip-version-check -r ci/requirements.txt
+      - name: Run Repository Integrity
+        id: check
+        run: python -B ci/run.py integrity --out ci-results
+      - name: Keep evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: integrity-evidence
+          path: ci-results/
+          retention-days: 7
+          if-no-files-found: warn
+
+  javascript:
+    name: JavaScript Regression
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      result: ${{ steps.check.outputs.result }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14.10'
+      - name: Set up Node LTS
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - name: Run JavaScript Regression
+        id: check
+        run: python -B ci/run.py javascript --out ci-results
+      - name: Keep evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: javascript-evidence
+          path: ci-results/
+          retention-days: 7
+          if-no-files-found: warn
+
+  python:
+    name: Python Structural Validation
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      result: ${{ steps.check.outputs.result }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14.10'
+      - name: Run Python Structural Validation
+        id: check
+        run: python -B ci/run.py python --out ci-results
+      - name: Keep evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: python-evidence
+          path: ci-results/
+          retention-days: 7
+          if-no-files-found: warn
+
+  firebase:
+    name: Firebase Emulator Security
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    outputs:
+      result: ${{ steps.check.outputs.result }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14.10'
+      - name: Set up Node LTS
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - name: Set up Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run Firebase Emulator Security
+        id: check
+        run: python -B ci/run.py firebase --out ci-results
+      - name: Keep evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: firebase-evidence
+          path: ci-results/
+          retention-days: 7
+          if-no-files-found: warn
+
+  playwright:
+    name: Playwright Browser Validation
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    outputs:
+      result: ${{ steps.check.outputs.result }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14.10'
+      - name: Install pinned Python dependencies
+        run: python -m pip install --disable-pip-version-check -r ci/requirements.txt
+      - name: Install Chromium and runner libraries
+        run: python -m playwright install --with-deps chromium
+      - name: Run Playwright Browser Validation
+        id: check
+        run: python -B ci/run.py playwright --out ci-results
+      - name: Keep evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: playwright-evidence
+          path: ci-results/
+          retention-days: 7
+          if-no-files-found: warn
+
+  audit:
+    name: Dependency & Security Audit
+    runs-on: ubuntu-22.04
+    timeout-minutes: 8
+    outputs:
+      result: ${{ steps.check.outputs.result }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14.10'
+      - name: Set up Node LTS
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - name: Run Dependency & Security Audit
+        id: check
+        run: python -B ci/run.py audit --out ci-results
+      - name: Keep evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: audit-evidence
+          path: ci-results/
+          retention-days: 7
+          if-no-files-found: warn
+
+  gate:
+    name: Quality Gate
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    if: ${{ always() }}
+    needs: [integrity, javascript, python, firebase, playwright, audit]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.14.10'
+      - name: Run Quality Gate
+        id: check
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+        run: python -B ci/run.py gate --out ci-results
+      - name: Keep evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: gate-evidence
+          path: ci-results/
+          retention-days: 7
+          if-no-files-found: warn

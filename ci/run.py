@@ -1,0 +1,240 @@
+from importlib.metadata import version
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.request import urlopen
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+from common import (
+    CI, FIXTURES, LAB, NETWORK_GUARD, ROOT, SUITES, binary, capture, clean_env,
+    exact_version, fixture_hashes, hash_bytes, require, source_identity_mapping, write_json,
+)
+
+EMULATOR_VERSION = "4.11.2"
+EMULATOR_SHA = "b70d99344caf17c98b6f910fa8f6edf32a7c016cb1035e8915f70d38901eb97f"
+BASELINE_RULES_DIGEST = "69a4fcdb552f6f84353c361415ee728706597a2363317017eed4b494769fec1c"
+
+
+def tap(log, expected):
+    summary = dict(re.findall(r"^# (tests|pass|fail|skipped|cancelled|todo) (\d+)$", log.read_text(encoding="utf-8"), re.M))
+    want = {"tests": str(expected), "pass": str(expected), "fail": "0", "skipped": "0", "cancelled": "0", "todo": "0"}
+    require(summary == want, f"Incomplete or nonpassing TAP report in {log.name}")
+    return expected
+
+
+def project_js_tests(work):
+    source = ROOT / SUITES["master"] / "js" / "firebase-config.js"
+    config = source.read_text(encoding="utf-8-sig")
+    metadata = dict(re.findall(r"\b(projectId|databaseURL)\s*:\s*['\"]([^'\"]+)['\"]", config))
+    require(set(metadata) == {"projectId", "databaseURL"}, "Cannot identify configuration guards for test projection")
+    synthetic = {"projectId": FIXTURES["demo_project"], "databaseURL": "https://rtdb.example.invalid"}
+    patterns = {metadata[key]: value for key, value in synthetic.items()}
+    patterns.update(source_identity_mapping())
+    for name in (SUITES["master"], SUITES["tools"], *SUITES["legacy_master"]):
+        for file in (ROOT / name).rglob("*"):
+            if not file.is_file() or file.suffix not in (".js", ".mjs") or file.name == "firebase-config.js":
+                continue
+            text = file.read_text(encoding="utf-8-sig")
+            for before, after in sorted(patterns.items(), key=lambda pair: -len(pair[0])):
+                text = text.replace(before, after)
+            copied = work / file.relative_to(ROOT)
+            copied.parent.mkdir(parents=True, exist_ok=True)
+            copied.write_text(text, encoding="utf-8")
+    synthetic["apiKey"] = "AI" + "za" + "0" * 35
+    text = ("export const firebaseConfig = " + json.dumps(synthetic) + ";\n"
+            + "export const masterUid = " + json.dumps(FIXTURES["identities"]["master"]) + ";\n")
+    for name in (SUITES["master"], *SUITES["legacy_master"]):
+        if (ROOT / name / "js/firebase-config.js").is_file():
+            (work / name / "js/firebase-config.js").write_text(text, encoding="utf-8")
+
+
+def javascript(logs):
+    node = binary("node")
+    node_version = exact_version([node, "--version"], "v" + SUITES["runtimes"]["node"])
+    with TemporaryDirectory(prefix="nightmares-ci-js-") as directory:
+        work = Path(directory)
+        project_js_tests(work)
+        args = [work / SUITES["tools"] / name for name in SUITES["javascript_files"]]
+        log = logs / "javascript.tap"
+        capture([node, "--import", NETWORK_GUARD.as_uri(), "--test", "--test-reporter=tap", *args], log)
+    return {"javascript": tap(log, SUITES["expected"]["javascript"])}, {"node": node_version}
+
+
+def python_rules(logs):
+    fixtures = fixture_hashes()
+    substitutions = source_identity_mapping()
+    substitutions[BASELINE_RULES_DIGEST] = fixtures["rules-b06d1-reference.json"]["fixture_sha256_canonical"]
+    with TemporaryDirectory(prefix="nightmares-ci-rules-") as directory:
+        work = Path(directory)
+        for file in ("test_session_rules.py", "prepare_session_rules.py"):
+            script = (ROOT / SUITES["tools"] / file).read_text(encoding="utf-8-sig")
+            for before, after in substitutions.items():
+                script = script.replace(before, after)
+            (work / file).write_text(script, encoding="utf-8")
+        log = logs / "python-rules.txt"
+        capture([sys.executable, "-B", work / "test_session_rules.py",
+                 LAB / "rules-b06d1-reference.json", LAB / "database.rules.json"], log)
+    report = log.read_text(encoding="utf-8")
+    count = SUITES["expected"]["python"]
+    require(re.search(rf"^Ran {count} tests in", report, re.M) and report.strip().endswith("OK"), "Incomplete structural report")
+    return {"python": count}, {"python": sys.version.split()[0]}
+
+
+def place_emulator(dest):
+    filename = f"firebase-database-emulator-v{EMULATOR_VERSION}.jar"
+    cache = Path(os.environ.get("FIREBASE_EMULATORS_PATH", Path.home() / ".cache/firebase/emulators"))
+    local = cache / filename
+    destination = dest / filename
+    if local.is_file():
+        shutil.copyfile(local, destination)
+    else:
+        with urlopen("https://storage.googleapis.com/firebase-preview-drop/emulator/" + filename, timeout=80) as response:
+            with destination.open("wb") as out:
+                shutil.copyfileobj(response, out)
+    require(hash_bytes(destination.read_bytes()) == EMULATOR_SHA, "RTDB emulator JAR does not match pinned digest")
+
+
+def firebase(logs):
+    from audit import npm_environment
+
+    fixture_hashes()
+    node = binary("node")
+    actual_node = exact_version([node, "--version"], "v" + SUITES["runtimes"]["node"])
+    java = subprocess.check_output([binary("java"), "-version"], stderr=subprocess.STDOUT, text=True).splitlines()[0]
+    require(re.search(r'version "21(?:\.|")', java), "Java 21 is required")
+    with TemporaryDirectory(prefix="nightmares-ci-firebase-") as directory:
+        work = Path(directory)
+        for name in ("package.json", "package-lock.json", "firebase.json", "database.rules.json", "rules-b06d1-reference.json", "test-rules.mjs"):
+            shutil.copyfile(LAB / name, work / name)
+        lock = (work / "package-lock.json").read_bytes()
+        env = npm_environment(work)
+        capture([binary("npm.cmd", "npm"), "ci", "--ignore-scripts", "--no-audit", "--no-fund"], logs / "npm-ci.log",
+                cwd=work, env=env, timeout=200)
+        require(lock == (work / "package-lock.json").read_bytes(), "npm ci changed the lockfile")
+        package_versions = {}
+        for name, expected in json.loads((work / "package.json").read_bytes())["devDependencies"].items():
+            actual = json.loads((work / "node_modules" / name / "package.json").read_bytes())["version"]
+            require(actual == expected, f"Dependency installation version differs: {name}")
+            package_versions[name] = actual
+        cache = work / "emulators"
+        cache.mkdir()
+        place_emulator(cache)
+        for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+            env.pop(key, None)
+        env.update(XDG_CONFIG_HOME=str(work / "config"), FIREBASE_EMULATORS_PATH=str(cache),
+                   NODE_OPTIONS="--import=" + NETWORK_GUARD.as_uri(), NO_PROXY="127.0.0.1,localhost")
+        executable = work / "node_modules/firebase-tools/lib/bin/firebase.js"
+        log = logs / "firebase-emulator.tap"
+        capture([node, executable, "emulators:exec", "--project", FIXTURES["demo_project"], "--only",
+                 "database", "--config", work / "firebase.json", "node --test --test-reporter=tap test-rules.mjs"],
+                log, cwd=work, env=env, timeout=180)
+    return {"firebase": tap(log, SUITES["expected"]["firebase"])}, {
+        "node": actual_node, "java": java, "emulator": EMULATOR_VERSION, "emulator_sha256": EMULATOR_SHA,
+        "npm_lock_sha256": hash_bytes(lock), **package_versions,
+    }
+
+
+def browser(logs, executable):
+    from playwright.sync_api import sync_playwright
+
+    actual = version("playwright")
+    require(actual == SUITES["runtimes"]["playwright"], "Playwright version differs")
+    with sync_playwright() as playwright:
+        chrome = Path(executable or playwright.chromium.executable_path).resolve()
+    require(chrome.is_file(), "Chromium executable missing. Run python -m playwright install chromium.")
+    env = dict(clean_env(), CHROMIUM_PATH=str(chrome))
+    harness = ROOT / SUITES["tools"] / "test_mission001_preview.py"
+    spec = spec_from_file_location("preview_harness", harness)
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    with TemporaryDirectory(prefix="nightmares-ci-browser-") as directory:
+        work = Path(directory)
+        with module.served_preview(ROOT, work):
+            folder = work / "site" / SUITES["tools"]
+            folder.mkdir()
+            for name in ("test_browser.py", "test_session_browser.py"):
+                copied = folder / name
+                shutil.copyfile(ROOT / SUITES["tools"] / name, copied)
+                capture([sys.executable, "-B", CI / "packaged_browser.py", copied], logs / f"{copied.stem}.log", env=env)
+    capture([sys.executable, "-B", harness, ROOT, "--chrome", chrome], logs / "playwright-preview.txt", env=env)
+    capture([sys.executable, "-B", CI / "verify-preview-migration.py", ROOT, "--chrome", chrome],
+            logs / "playwright-preview-migration.txt", env=env)
+    standard = (logs / "test_browser.log").read_text(encoding="utf-8")
+    shared = (logs / "test_session_browser.log").read_text(encoding="utf-8")
+    require("8/8 browser checks passed" in standard and len(re.findall(r"^PASS ", standard, re.M)) == 8, "Packaged browser controls incomplete")
+    require(shared.strip() == "Shared-session UI check PASS", "Packaged session check incomplete")
+    extended = json.loads((logs / "playwright-preview.txt").read_text(encoding="utf-8").strip().splitlines()[-1])
+    require(extended == {"PASS": 22, "FAIL": 0, "SKIPPED": 0, "BLOCKED": 0}, "Extended browser checks incomplete")
+    require((logs / "playwright-preview-migration.txt").read_text(encoding="utf-8").startswith("PASS | "), "Migration check incomplete")
+    return {"browser_packaged": 9, "browser_extended": extended["PASS"], "browser_migration": 1}, {"playwright": actual}
+
+
+def gate(logs):
+    needs = json.loads(os.environ["CI_NEEDS"])
+    required = SUITES["required_jobs"]
+    observed = {}
+    problems = []
+    if set(needs) != set(required):
+        problems.append("Mandatory job set differs")
+    for name, suites in required.items():
+        job = needs.get(name, {})
+        status = job.get("result", "missing")
+        expected = {suite: SUITES["expected"][suite] for suite in suites}
+        outputs = job.get("outputs", {}).get("result")
+        result = json.loads(outputs) if outputs else {}
+        if status != "success" or result.get("status") != "PASS" or result.get("counts") != expected:
+            problems.append(f"{name}: {status}, missing or invalid evidence")
+        observed[name] = {"conclusion": status, "validated_counts": result.get("counts", {})}
+    summary = {"status": "FAIL" if problems else "PASS", "expected": sum(SUITES["expected"].values()),
+               "jobs": observed, "errors": problems}
+    write_json(logs / "quality-gate.json", summary)
+    print(json.dumps(summary, indent=2))
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
+            out.write(f'## Quality Gate — {summary["status"]}\n\n')
+            out.write(f'{summary["expected"]} verifiche funzionali attese.\n')
+            for problem in problems:
+                out.write(f"- {problem}\n")
+    return int(bool(problems))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("job", choices=(*SUITES["required_jobs"], "gate"))
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--chrome", type=Path)
+    args = parser.parse_args()
+    logs = args.out.resolve()
+    logs.mkdir(parents=True, exist_ok=True)
+    require(sys.version.split()[0] == SUITES["runtimes"]["python"], "Unexpected Python version")
+    if args.job == "gate":
+        return gate(logs)
+    if args.job == "integrity":
+        from integrity import verify
+        counts, details = {}, verify()
+    elif args.job == "audit":
+        from audit import audit
+        counts, details = {}, audit(logs)
+    elif args.job == "playwright":
+        counts, details = browser(logs, args.chrome)
+    else:
+        counts, details = {"javascript": javascript, "python": python_rules, "firebase": firebase}[args.job](logs)
+    expected = {name: SUITES["expected"][name] for name in SUITES["required_jobs"][args.job]}
+    require(counts == expected, "Actual counts differ from suite manifest")
+    report = {"status": "PASS", "job": args.job, "counts": counts, "details": details}
+    write_json(logs / f"{args.job}.json", report)
+    if os.environ.get("GITHUB_OUTPUT"):
+        with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
+            out.write("result=" + json.dumps({"status": report["status"], "counts": counts}, separators=(",", ":")) + "\n")
+    print(json.dumps(report, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

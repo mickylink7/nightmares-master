@@ -1,0 +1,209 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "poc": {
+      "stress": {
+        ".read": "auth != null && (auth.uid == 'NightmaresCISyntheticMaster1' || auth.uid == 'NightmaresCISyntheticPlayer1')",
+        ".write": "(auth != null && (auth.uid == 'NightmaresCISyntheticMaster1' || auth.uid == 'NightmaresCISyntheticPlayer1')) && newData.exists()",
+        ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10 && newData.val() % 1 == 0"
+      },
+      "messages": {
+        ".read": "auth != null && (auth.uid == 'NightmaresCISyntheticMaster1' || auth.uid == 'NightmaresCISyntheticPlayer1')",
+        "$messageId": {
+          ".write": "(auth != null && auth.uid == 'NightmaresCISyntheticMaster1') && !data.exists() && newData.exists()",
+          ".validate": "newData.hasChildren(['text', 'createdAt', 'read'])",
+          "text": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 500"
+          },
+          "createdAt": {
+            ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= now + 60000"
+          },
+          "read": {
+            ".write": "(auth != null && auth.uid == 'NightmaresCISyntheticPlayer1') && data.exists() && data.val() == false && newData.val() == true",
+            ".validate": "newData.isBoolean() && ((auth != null && auth.uid == 'NightmaresCISyntheticMaster1') && !data.exists() && newData.val() == false || (auth != null && auth.uid == 'NightmaresCISyntheticPlayer1') && data.exists() && newData.val() == true)"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "masterPrivate": {
+        ".read": "auth != null && auth.uid == 'NightmaresCISyntheticMaster1'",
+        ".write": "auth != null && auth.uid == 'NightmaresCISyntheticMaster1'"
+      }
+    },
+    "campaignTest": {
+      "v1": {
+        "master": {
+          ".read": "auth != null && auth.uid == 'NightmaresCISyntheticMaster1'",
+          ".write": "auth != null && auth.uid == 'NightmaresCISyntheticMaster1' && newData.exists()",
+          ".validate": "newData.hasChildren(['schemaVersion', 'revision']) && newData.child('schemaVersion').val() == 1 && newData.child('revision').isNumber() && newData.child('revision').val() % 1 == 0 && newData.child('revision').val() >= 1 && newData.child('revision').val() <= 9007199254740991 && ((!data.exists() && newData.child('revision').val() == 1) || (data.exists() && newData.child('revision').val() == data.child('revision').val() + 1))",
+          "schemaVersion": {
+            ".validate": "newData.isNumber() && newData.val() == 1"
+          },
+          "revision": {
+            ".validate": "newData.isNumber()"
+          },
+          "players": {
+            ".validate": "newData.hasChildren()",
+            "$pg": {
+              ".validate": "newData.hasChildren(['name','active','baseXp','level'])",
+              "name": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80"
+              },
+              "active": {
+                ".validate": "newData.isBoolean()"
+              },
+              "baseXp": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9007199254740991 && newData.val() % 1 == 0"
+              },
+              "level": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 9007199254740991 && newData.val() % 1 == 0"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "sessions": {
+            ".validate": "newData.hasChildren()"
+          },
+          "current": {
+            ".validate": "newData.hasChildren(['id','title','state','openedAt']) && (newData.child('state').val() == 'lobby' || newData.child('state').val() == 'active')"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "inboxes": {
+          "demo-1": {
+            ".read": "(auth != null && auth.uid == 'NightmaresCISyntheticMaster1') || (auth != null && auth.uid == 'NightmaresCISyntheticPlayer1')",
+            "$messageId": {
+              ".write": "(auth != null && auth.uid == 'NightmaresCISyntheticMaster1') && !data.exists() && newData.exists()",
+              ".validate": "newData.hasChildren(['text','createdAt','read']) && (data.exists() || newData.child('read').val() == false)",
+              "text": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 500"
+              },
+              "createdAt": {
+                ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() > 0 && newData.val() <= now + 60000 && (data.exists() || newData.val() >= now - 60000)"
+              },
+              "read": {
+                ".validate": "newData.isBoolean()",
+                ".write": "(auth != null && auth.uid == 'NightmaresCISyntheticPlayer1') && data.exists() && data.val() == false && newData.val() == true"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "demo-2": {
+            ".read": "auth != null && auth.uid == 'NightmaresCISyntheticMaster1'",
+            "$messageId": {
+              ".write": "(auth != null && auth.uid == 'NightmaresCISyntheticMaster1') && !data.exists() && newData.exists()",
+              ".validate": "newData.hasChildren(['text','createdAt','read']) && (data.exists() || newData.child('read').val() == false)",
+              "text": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 500"
+              },
+              "createdAt": {
+                ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() > 0 && newData.val() <= now + 60000 && (data.exists() || newData.val() >= now - 60000)"
+              },
+              "read": {
+                ".validate": "newData.isBoolean()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "campaign": {
+      "v1": {
+        ".read": "auth != null && auth.uid === 'NightmaresCISyntheticMaster1'",
+        ".write": false,
+        "master": {
+          ".write": "auth != null && auth.uid === 'NightmaresCISyntheticMaster1' && newData.exists() && !data.child('current').exists() && !newData.child('current').exists()",
+          ".validate": "newData.hasChildren(['schemaVersion', 'revision']) && newData.child('schemaVersion').val() == 1 && newData.child('revision').isNumber() && newData.child('revision').val() % 1 == 0 && newData.child('revision').val() >= 1 && newData.child('revision').val() <= 9007199254740991 && (auth != null && ((auth.uid === 'NightmaresCISyntheticMaster1' && ((!data.exists() && newData.child('revision').val() == 1) || (data.exists() && newData.child('revision').val() == data.child('revision').val() + 1))) || (auth.uid !== 'NightmaresCISyntheticMaster1' && data.exists() && newData.child('revision').val() === data.child('revision').val()))) && newData.child('bindings').exists() === newData.child('owners').exists()",
+          "schemaVersion": {
+            ".validate": "newData.isNumber() && newData.val() == 1"
+          },
+          "revision": {
+            ".validate": "newData.isNumber()"
+          },
+          "players": {
+            ".validate": "newData.hasChildren()",
+            "$pg": {
+              ".validate": "newData.hasChildren(['name','active','baseXp','level']) && (!newData.child('archiveReason').exists() || (newData.child('active').val() === false && (newData.child('archiveReason').val() === 'retired' || newData.child('archiveReason').val() === 'deceased'))) && (newData.child('active').val() === true || !newData.parent().parent().child('owners').child($pg).exists())",
+              "name": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80"
+              },
+              "active": {
+                ".validate": "newData.isBoolean()"
+              },
+              "baseXp": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9007199254740991 && newData.val() % 1 == 0"
+              },
+              "level": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 9007199254740991 && newData.val() % 1 == 0"
+              },
+              "$other": {
+                ".validate": false
+              },
+              ".read": "auth != null && root.child('campaign/v1/master').child('bindings').child(auth.uid).val() === $pg && root.child('campaign/v1/master').child('owners').child($pg).val() === auth.uid && data.child('active').val() === true",
+              "archiveReason": {
+                ".validate": "newData.isString() && (newData.val() === 'retired' || newData.val() === 'deceased')"
+              }
+            }
+          },
+          "sessions": {
+            ".validate": "newData.hasChildren()",
+            "$session": {
+              ".validate": "newData.hasChildren(['id','title','state','openedAt']) && newData.child('id').val() == $session && (newData.child('state').val() == 'closed' || newData.child('state').val() == 'cancelled')"
+            }
+          },
+          "$other": {
+            ".validate": false
+          },
+          "bindings": {
+            ".validate": "newData.hasChildren()",
+            "$uid": {
+              ".read": "auth != null && auth.uid === $uid",
+              ".validate": "$uid.matches(/^[A-Za-z0-9_-]{1,128}$/) && !$uid.matches(/^[0-9]+$/) && !$uid.matches(/^local-test-/) && $uid !== '__proto__' && $uid !== 'prototype' && $uid !== 'constructor' && $uid !== 'NightmaresCISyntheticMaster1' && $uid !== 'NightmaresCISyntheticPlayer1' && newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,80}$/) && !newData.val().matches(/^[0-9]+$/) && newData.val() !== '__proto__' && newData.val() !== 'prototype' && newData.val() !== 'constructor' && newData.parent().parent().child('players').child(newData.val()).child('active').val() === true && newData.parent().parent().child('owners').child(newData.val()).val() === $uid"
+            }
+          },
+          "owners": {
+            ".validate": "newData.hasChildren()",
+            "$pg": {
+              ".validate": "$pg.matches(/^[A-Za-z0-9_-]{1,80}$/) && !$pg.matches(/^[0-9]+$/) && $pg !== '__proto__' && $pg !== 'prototype' && $pg !== 'constructor' && newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,128}$/) && !newData.val().matches(/^[0-9]+$/) && !newData.val().matches(/^local-test-/) && newData.val() !== '__proto__' && newData.val() !== 'prototype' && newData.val() !== 'constructor' && newData.val() !== 'NightmaresCISyntheticMaster1' && newData.val() !== 'NightmaresCISyntheticPlayer1' && newData.parent().parent().child('players').child($pg).child('active').val() === true && newData.parent().parent().child('bindings').child(newData.val()).val() === $pg"
+            }
+          },
+          "inboxes": {
+            ".validate": "newData.hasChildren()",
+            "$pg": {
+              ".read": "auth != null && root.child('campaign/v1/master').child('bindings').child(auth.uid).val() === $pg && root.child('campaign/v1/master').child('owners').child($pg).val() === auth.uid && root.child('campaign/v1/master').child('players').child($pg).child('active').val() === true",
+              ".validate": "$pg.matches(/^[A-Za-z0-9_-]{1,80}$/) && !$pg.matches(/^[0-9]+$/) && $pg !== '__proto__' && $pg !== 'prototype' && $pg !== 'constructor' && newData.hasChildren() && newData.parent().parent().child('players').child($pg).exists()",
+              "$msg": {
+                ".validate": "$msg.matches(/^[A-Za-z0-9_-]{1,80}$/) && !$msg.matches(/^[0-9]+$/) && $msg !== '__proto__' && $msg !== 'prototype' && $msg !== 'constructor' && newData.hasChildren(['text','createdAt','read'])",
+                "text": {
+                  ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 500"
+                },
+                "createdAt": {
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 1 && newData.val() <= 9007199254740991"
+                },
+                "read": {
+                  ".write": "auth != null && root.child('campaign/v1/master').child('bindings').child(auth.uid).val() === $pg && root.child('campaign/v1/master').child('owners').child($pg).val() === auth.uid && root.child('campaign/v1/master').child('players').child($pg).child('active').val() === true && data.exists() && data.val() === false && newData.val() === true",
+                  ".validate": "newData.isBoolean()"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

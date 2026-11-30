@@ -1,0 +1,95 @@
+from pathlib import PurePosixPath
+import json
+import re
+
+import yaml
+
+from common import CI, LAB, ROOT, SUITES, FIXTURES, fixture_hashes, git, require, source_identity_mapping
+
+
+class UniqueKeys(yaml.BaseLoader):
+    pass
+
+
+def unique_mapping(loader, node):
+    pairs = loader.construct_pairs(node)
+    result = dict(pairs)
+    require(len(result) == len(pairs), "Duplicate YAML key")
+    return result
+
+
+UniqueKeys.add_constructor("tag:yaml.org,2002:map", unique_mapping)
+
+
+def workflow():
+    file = ROOT / ".github/workflows/nightmares-ci.yml"
+    raw = file.read_text(encoding="utf-8")
+    document = yaml.load(raw, Loader=UniqueKeys)
+    jobs = document["jobs"]
+    mandatory = set(SUITES["required_jobs"])
+    require(set(jobs) == mandatory | {"gate"}, "Required workflow jobs missing or changed")
+    require(set(jobs["gate"]["needs"]) == mandatory, "Quality Gate must depend on every mandatory job")
+    require(jobs["gate"]["if"] == "${{ always() }}", "Quality Gate must evaluate failed and skipped jobs")
+    require(set(document["on"]) == {"push", "pull_request"}, "Unexpected workflow trigger")
+    require("main" not in document["on"]["push"]["branches"], "This workflow does not run on main pushes")
+    require(document["permissions"] == {"contents": "read"}, "Workflow token permissions differ")
+    require(document["concurrency"]["cancel-in-progress"] == "true", "Concurrency guard missing")
+    require(not re.search(r"\bsecrets\s*\.|pull_request_target|deploy-pages|firebase\s+deploy", raw), "Forbidden CI capability")
+    pins = json.loads((CI / "actions-lock.json").read_bytes())
+    seen = set()
+    for name, job in jobs.items():
+        require(job.get("runs-on") == "ubuntu-22.04", f"Unexpected runner for {name}")
+        require(name == "gate" or not ({"needs", "if", "continue-on-error"} & job.keys()), f"Required job {name} is conditional")
+        require(not ({"environment", "permissions", "continue-on-error"} & job.keys()), f"Unexpected job capabilities in {name}")
+        require(1 <= int(job["timeout-minutes"]) <= 15, f"Missing job timeout: {name}")
+        for step in job["steps"]:
+            if "uses" not in step:
+                continue
+            repo, separator, revision = step["uses"].partition("@")
+            require(separator and re.fullmatch(r"[a-f0-9]{40}", revision) and pins.get(repo) == revision, "Unverified action pin")
+            seen.add(repo)
+            if repo == "actions/checkout":
+                require(step["with"]["persist-credentials"] == "false", "Checkout credentials must not persist")
+            if repo == "actions/upload-artifact":
+                require(1 <= int(step["with"]["retention-days"]) <= 7, "Artifact retention exceeds policy")
+    require(seen == set(pins), "Action manifest differs from workflow")
+    return sorted(mandatory)
+
+
+def review_new_files():
+    base = SUITES["baseline"]
+    git("merge-base", "--is-ancestor", base, "HEAD")
+    git("diff", "--check", base)
+    require(not git("diff", "--name-only", "--diff-filter=DMRT", base).strip(), "Protected baseline file modified")
+    added = set(git("diff", "--name-only", "--diff-filter=A", base).decode().splitlines())
+    added.update(git("ls-files", "--others", "--exclude-standard").decode().splitlines())
+    sensitive = re.compile(
+        r"AIza[\w-]{35}|github_pat_[\w-]{35,}|gh[pousr]_[A-Za-z0-9]{30,}|"
+        r"ya29\.[\w-]{16,}|GOCSPX-[\w-]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|"
+        r"eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{8,}|(?:AKIA|ASIA)[A-Z0-9]{16}"
+    )
+    for filename in sorted(added):
+        path = PurePosixPath(filename)
+        require(not set(path.parts) & {"node_modules", "__pycache__", ".cache", ".firebase"}, f"Unexpected build output: {filename}")
+        require(path.suffix not in {".zip", ".log", ".tap", ".jar", ".bak"}, f"Unexpected artifact: {filename}")
+        text = (ROOT / filename).read_text(encoding="utf-8-sig")
+        require(not sensitive.search(text), f"Sensitive-value pattern: {filename}")
+        require(not any(value in text for value in source_identity_mapping()), f"Operational UID in new file: {filename}")
+    return len(added)
+
+
+def verify():
+    directories = (SUITES["master"], SUITES["player"], SUITES["legacy_player"], *SUITES["legacy_master"])
+    require(all((ROOT / path / "index.html").is_file() for path in directories), "Application or legacy test dependency missing")
+    scripts = (*SUITES["javascript_files"], "prepare_session_rules.py", "test_session_rules.py",
+               "test_browser.py", "test_session_browser.py", "test_mission001_preview.py")
+    require(all((ROOT / SUITES["tools"] / path).is_file() for path in scripts), "Mandatory test script missing")
+    fixture_hashes()
+    config = json.loads((LAB / "firebase.json").read_bytes())
+    require(config == {"database": {"rules": "database.rules.json"}, "emulators": {
+        "database": {"host": "127.0.0.1", "port": 9000}, "ui": {"enabled": False}, "singleProjectMode": True,
+    }}, "Firebase configuration exceeds single loopback database")
+    require(FIXTURES["demo_project"].startswith("demo-"), "Firebase project must be a demo")
+    tests = (LAB / "test-rules.mjs").read_text(encoding="utf-8-sig")
+    require(f"projectId='{FIXTURES['demo_project']}'" in tests and "127.0.0.1:9000" in tests, "Firebase test isolation missing")
+    return {"required_jobs": workflow(), "reviewed_new_files": review_new_files(), "loopback_fixtures": True}
