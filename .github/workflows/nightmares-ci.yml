@@ -66,6 +66,8 @@ jobs:
       - name: Run JavaScript Regression
         id: check
         run: python -B ci/run.py javascript --out ci-results
+      - name: Synthetic negative qualification
+        run: python -c "assert False, 'MISSION004 synthetic failure'"
       - name: Keep evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
