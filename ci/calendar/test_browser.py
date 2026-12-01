@@ -153,6 +153,7 @@ def run(args):
         expect(page.locator('.header .name')).to_have_text('Scheda Calendario sintetica')
         print('PASS | Scope separato, aggiornamento PWA e riapertura offline della scheda', flush=True)
         browser.close()
+        print(json.dumps({'PASS': 5, 'FAIL': 0, 'SKIPPED': 0, 'BLOCKED': 0}), flush=True)
 
 
 if __name__ == '__main__':
