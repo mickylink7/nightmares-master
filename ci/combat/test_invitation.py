@@ -48,6 +48,7 @@ def run(args):
         expect(popup).to_be_hidden()
         button(mail, 'LEGGI DOPO').click()
         expect(popup.get_by_text('INIZIO COMBATTIMENTO', exact=True)).to_be_visible()
+        expect(popup.locator('.combat-modal-icon')).to_have_text('\u2694\ufe0e')
         if args.screens:
             args.screens.mkdir(parents=True, exist_ok=True)
             owner.screenshot(path=args.screens / 'player-richiesta-iniziativa.png')
