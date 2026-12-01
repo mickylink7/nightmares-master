@@ -84,9 +84,15 @@ def review_new_files():
             "The 06D3 baseline includes changes outside UX-009")
     calendar_ci = {"ci/integrity.py", "ci/run.py", "ci/suites.json"}
     calendar_dirs = ("alpha-030-calendar-rc/", "player-030-calendar-rc/", "ci/calendar/")
-    calendar_delta = set(git("diff", "--name-only", calendar_base).decode().splitlines())
+    approved_calendar = "cec0317cd333005d2ecfc39c9b291173d5af882b"
+    git("merge-base", "--is-ancestor", approved_calendar, "HEAD")
+    calendar_delta = set(git("diff", "--name-only", calendar_base, approved_calendar).decode().splitlines())
     require(all(path in calendar_ci or path.startswith(calendar_dirs) for path in calendar_delta),
             "Consolidated release or unrelated file changed by World & Calendar")
+    combat_dirs = ("alpha-040-combat-rc/", "player-040-combat-rc/", "ci/combat/")
+    combat_delta = set(git("diff", "--name-only", approved_calendar).decode().splitlines())
+    require(all(path in calendar_ci or path.startswith(combat_dirs) for path in combat_delta),
+            "Consolidated release or unrelated file changed by Combat & Bestiary")
     added = set(git("diff", "--name-only", "--diff-filter=A", base).decode().splitlines())
     added.update(git("ls-files", "--others", "--exclude-standard").decode().splitlines())
     sensitive = re.compile(
@@ -100,6 +106,8 @@ def review_new_files():
     }
     icons.update({path.replace("player-200-b06d3-rc/", "player-030-calendar-rc/"): digest
                   for path, digest in tuple(icons.items())})
+    icons.update({path.replace("player-200-b06d3-rc/", "player-040-combat-rc/"): digest
+                  for path, digest in tuple(icons.items()) if path.startswith("player-200-b06d3-rc/")})
     from common import hash_bytes
     for filename in sorted(added | changed):
         path = PurePosixPath(filename)

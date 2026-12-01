@@ -1,0 +1,11 @@
+# Combat & Bestiary · 0.4.0
+
+- Candidata Master `alpha-040-combat-rc/`. Candidata Player `player-040-combat-rc/`.
+- L’ordine iniziale è decrescente. Le iniziative vuote vengono dopo quelle numeriche. Prima dell’avvio le frecce risolvono le parità. Durante lo scontro permettono di riordinare senza spostare il turno corrente o ripetere turni già conclusi. Un rinforzo partecipa ai turni ancora disponibili. Il round avanza solo quando il Master passa il turno e gli eleggibili del round sono esauriti.
+- L’esclusione lascia visibile il riferimento al turno corrente fino al comando Master successivo. Il salto e la correzione sono manuali. La correzione annulla un avanzamento o salto e conserva modifiche al roster e ai PF. I PF di un PG non sono richiesti. Zero e valori negativi non causano conseguenze automatiche.
+- Il browser Master conserva solo lo scontro corrente e il suo aggiornamento di rete pendente. Il roster, le iniziative, i nomi e i PF rimangono in questo browser. L’operazione è serializzata con Web Locks. Un altro browser Master non prende in carico uno scontro attivo pubblicato da un dispositivo diverso. Riprendere lo scontro sul browser di origine dopo un’interruzione.
+- Il nodo RTDB `/combat/v1` contiene metadati di revisione leggibili solo dal Master e le viste `views/{uid}`. Il Player associato e attivo può leggere solo la propria coppia `round` e `ownTurn`. La conclusione rimuove tutte le viste in una scrittura. Al ritorno della connessione il Master ritenta la pubblicazione, mentre il Player riapre la propria sottoscrizione.
+- Il profilo di produzione si attiva solo sui percorsi GitHub Pages autorizzati. Il generatore `project_deployment.py` proietta il profilo separato per Firebase Hosting staging e conserva la precedente chiave personale di collaudo. Il Player usa manifest, scope e cache dedicati. Il contenuto personale esistente sullo stesso origin usa la chiave e lo schema precedenti.
+- Il Bestiario è un catalogo SRD 3.5 di 13 voci con inserimento manuale per le altre. [Fonti e condizioni](../../alpha-040-combat-rc/BESTIARIO-LICENZA.md).
+
+Nightmares CI conserva 338 verifiche e aggiunge 10 JavaScript, 7 Firebase Emulator e 6 Playwright. I test usano fixture sintetiche.

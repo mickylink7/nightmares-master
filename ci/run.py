@@ -77,8 +77,12 @@ def javascript(logs):
     calendar_log = logs / "javascript-calendar.tap"
     capture([node, "--import", NETWORK_GUARD.as_uri(), "--test", "--test-reporter=tap",
              CI / "calendar/test-calendar.mjs"], calendar_log)
+    combat_log = logs / "javascript-combat.tap"
+    capture([node, "--import", NETWORK_GUARD.as_uri(), "--test", "--test-reporter=tap",
+             CI / "combat/test-combat.mjs"], combat_log)
     return {"javascript": tap(log, SUITES["expected"]["javascript"]),
-            "javascript_calendar": tap(calendar_log, SUITES["expected"]["javascript_calendar"])}, {"node": node_version}
+            "javascript_calendar": tap(calendar_log, SUITES["expected"]["javascript_calendar"]),
+            "javascript_combat": tap(combat_log, SUITES["expected"]["javascript_combat"])}, {"node": node_version}
 
 
 def python_rules(logs):
@@ -163,9 +167,17 @@ def firebase(logs):
         capture([node, executable, "emulators:exec", "--project", FIXTURES["demo_project"], "--only",
                  "database", "--config", work / "firebase.json", "node --test --test-reporter=tap test-calendar-rules.mjs"],
                 calendar_log, cwd=work, env=env, timeout=180)
+        combat_log = logs / "firebase-combat.tap"
+        capture([sys.executable, "-B", CI / "combat/rules.py", work / "calendar.rules.json", work / "combat.rules.json"],
+                logs / "firebase-combat-projection.log")
+        shutil.copyfile(CI / "combat/test-rules.mjs", work / "test-combat-rules.mjs")
+        capture([node, executable, "emulators:exec", "--project", FIXTURES["demo_project"], "--only",
+                 "database", "--config", work / "firebase.json", "node --test --test-reporter=tap test-combat-rules.mjs"],
+                combat_log, cwd=work, env=env, timeout=180)
     return {"firebase": tap(log, SUITES["expected"]["firebase"]),
             **player_checks(auth_log, "firebase_b06d3", "firebase_invite_ack"),
-            "firebase_calendar": tap(calendar_log, SUITES["expected"]["firebase_calendar"])}, {
+            "firebase_calendar": tap(calendar_log, SUITES["expected"]["firebase_calendar"]),
+            "firebase_combat": tap(combat_log, SUITES["expected"]["firebase_combat"])}, {
         "node": actual_node, "java": java, "emulator": EMULATOR_VERSION, "emulator_sha256": EMULATOR_SHA,
         "npm_lock_sha256": hash_bytes(lock), **package_versions,
     }
@@ -218,11 +230,15 @@ def browser(logs, executable):
     deployment_log = logs / "playwright-calendar-deployment.log"
     capture([sys.executable, "-B", CI / "calendar/test_deployment.py", "--chrome", chrome],
             deployment_log, env=env)
+    combat_log = logs / "playwright-combat.log"
+    capture([sys.executable, "-B", CI / "combat/test_browser.py", "--chrome", chrome, "--screens", logs / "screens"],
+            combat_log, env=env)
     return {"browser_packaged": 9, "browser_extended": extended["PASS"], "browser_migration": 1,
             **player_checks(player_log, "browser_b06d3"), **player_checks(ux_log, "browser_ux_0052"),
             **player_checks(mail_log, "browser_ux_009"), **player_checks(calendar_log, "browser_calendar"),
             **player_checks(wheel_log, "browser_calendar_wheel"),
-            **player_checks(deployment_log, "browser_calendar_deployment")}, {"playwright": actual}
+            **player_checks(deployment_log, "browser_calendar_deployment"),
+            **player_checks(combat_log, "browser_combat")}, {"playwright": actual}
 
 
 def gate(logs):
