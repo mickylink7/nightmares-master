@@ -1,6 +1,7 @@
-import { PERIODS, WEEK, MAX_YEAR, START_DATE, advance, ageOn, calendarLegend, crossedBirthdays,
+import { PERIODS, MAX_YEAR, START_DATE, advance, ageOn, crossedBirthdays,
     formatDate, nextBirthday, parts, toDate } from '../../player-030-calendar-rc/calendar.mjs';
 import { backupLimit, makeCalendarBackup, readCalendarBackup } from './calendar-store.js';
+import { calendarWheel } from './calendar-wheel.js';
 
 function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -167,9 +168,7 @@ export function createCalendarPanel({ canWrite, players, realm }) {
             edit.append(element('summary', 'Correggi la data'), form);
             current.append(edit);
         }
-        target.append(status(), section('Struttura dell’anno', element('p', calendarLegend()),
-            element('p', '72 settimane ordinarie · ' + WEEK.join(', '), 'muted'),
-            element('p', 'Il Cataclisma segna l’Anno Zero d.C.', 'muted')));
+        target.append(status());
         const roster = players();
         const activeBirths = Object.fromEntries(Object.entries(state?.births ?? {}).filter(([id]) => roster[id]?.active));
         const recent = state?.clock?.from === undefined ? [] : crossedBirthdays(activeBirths, state.clock.from, date);
@@ -208,7 +207,7 @@ export function createCalendarPanel({ canWrite, players, realm }) {
             birthPanel.append(edit);
         }
         if (!Object.keys(roster).length) birthPanel.append(element('p', 'Nessun personaggio nel registro.', 'muted'));
-        target.append(birthPanel);
+        target.append(birthPanel, calendarWheel(date));
     }
 
     function renderArchive(target) {
