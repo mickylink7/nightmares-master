@@ -106,6 +106,11 @@ def run(args):
         market.get_by_label('Ricerca').fill('corda')
         expect(market.get_by_role('status').first).to_contain_text('risultat')
         choose = market.locator('details.world-price-detail').first
+        assert choose.evaluate('''item => {
+            const star=item.parentElement.querySelector(':scope > button').getBoundingClientRect();
+            const row=item.querySelector('summary').getBoundingClientRect();
+            return Math.abs((star.top+star.height/2)-(row.top+row.height/2))<row.height/2;
+        }''')
         choose.locator('summary').click()
         expect(choose.get_by_text('Prezzo originale', exact=False)).to_be_visible()
         master.screenshot(path=args.screens / 'm008-prices-desktop.png', animations='disabled')

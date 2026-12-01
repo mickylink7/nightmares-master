@@ -25,6 +25,14 @@
 .world-circle strong{display:block;font-size:26px;font-variant-numeric:tabular-nums;color:var(--accent)}
 .world-ring{display:grid;place-items:center;width:76px;height:76px;margin:10px auto;border:1px solid var(--accent);border-radius:50%;outline:1px solid var(--line);outline-offset:3px}
 .world-price-list{display:grid;gap:5px}
+.world-price-card{position:relative}
+.world-price-card:has(>button) summary::after{margin-inline-start:44px}
+.world-price-card>button{position:absolute;inset-block-start:5px;inset-inline-end:28px;width:40px;height:40px;padding:0}
+.world-price-card>button[aria-pressed=true]{color:var(--accent)}
+.world-price-tools .work-field:first-child{flex:2}
+.world-price-tools .work-field:nth-child(2){flex:1}
+.world-price-detail summary{min-height:34px}
+.world-price-detail .world-price{max-width:50%;overflow-wrap:anywhere}
 .world-price-detail summary{cursor:pointer;display:flex;align-items:center;gap:8px}
 .world-price-detail summary span{flex:1;min-width:0}.world-price-detail summary small{display:block;color:var(--muted)}
 .world-price-detail summary::after{content:'›';font-size:18px;color:var(--accent)}

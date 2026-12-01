@@ -133,8 +133,11 @@ export function priceView(target,{records={},save=null,status=null,view={}}={}) 
     }
     search.oninput=()=>{limit=30;refresh();};
     order.onchange=refresh;
-    target.replaceChildren(panel('Prezzi e Servizi',field('Ricerca',search),categories,
+    const toolbar=node('div',undefined,'world-controls world-price-tools');
+    toolbar.append(field('Ricerca',search),field('Ordina per',order));
+    if(save)toolbar.append(favorite);
+    target.replaceChildren(panel('Prezzi e Servizi',toolbar,categories,
         node('p','mo monete d’oro · ma monete d’argento · mr monete di rame · mp monete di platino','muted'),
-        field('Ordina per',order),favorite,feedback,...(status?[status]:[]),...(add?[add]:[]),list));
+        feedback,...(status?[status]:[]),...(add?[add]:[]),list));
     refresh();
 }
