@@ -1,0 +1,29 @@
+.presence-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.presence-item{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:8px 0;border-bottom:1px solid var(--line,#504941);overflow-wrap:anywhere}
+.state-tag{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border:1px solid currentColor;border-radius:8px;font-size:.82rem;line-height:1.35}
+.state-tag::before{content:'';width:7px;height:7px;flex:none;border:1px solid currentColor;border-radius:50%}
+.state-tag.confirmed{color:#a6d2a6}.state-tag.confirmed::before{background:currentColor}
+.state-tag.waiting{color:#e2bf83}.state-tag.absent{color:#c4bcb0}.state-tag.absent::before{border-radius:1px}
+.message-compose{display:grid;gap:12px}
+.message-compose h2,.message-compose p{margin:0}
+.message-field{display:grid;gap:6px;color:#e4dbcf;font-size:.9rem}
+.message-field select,.message-field textarea{width:100%;min-height:44px;box-sizing:border-box;padding:9px 10px;border:1px solid #655d53;border-radius:8px;background:#17191b;color:#f4ece1;font:inherit}
+.message-field textarea{min-height:96px;resize:vertical}
+.message-compose>button{justify-self:end;min-width:96px;min-height:44px}
+.message-history,.message-list{display:grid;gap:12px;min-width:0}
+.message-filters{display:flex;flex-wrap:wrap;gap:8px}
+.message-filters .message-filter{min-height:44px;text-align:left}
+.message-filters [aria-pressed=true]{background:#483a2c;border-color:#caa877;color:#fff3db}
+.message-card{display:grid;gap:8px;min-width:0;padding:12px 14px;border:1px solid var(--line,#504941);border-radius:10px;background:#23201e}
+.message-card-header{display:flex;justify-content:space-between;align-items:flex-start;gap:8px 16px;flex-wrap:wrap;overflow-wrap:anywhere}
+.message-destination{color:var(--text,#f4ece1)}.message-date{font-size:.85rem;color:#c8bfb3}
+.message-content{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.message-receipts summary{padding:7px 0;min-height:32px;color:#e6c69d;cursor:pointer}
+.message-receipts .presence-list{padding:0 4px}
+@media(max-width:480px){.message-card{padding:10px}.message-filters{display:grid;grid-template-columns:1fr}.message-card-header,.presence-item{align-items:flex-start}.message-compose>button{justify-self:stretch}}
+.calendar-current{font-size:clamp(1.15rem,4vw,1.5rem);font-weight:700;color:var(--text)}
+.calendar-actions{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
+#master-calendar,#master-calendar-archive{display:grid;gap:10px}
+#master-calendar details{margin-block:5px}
+#master-calendar summary{cursor:pointer;padding-block:6px}
+#master-calendar select{width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text)}

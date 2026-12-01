@@ -74,7 +74,11 @@ def javascript(logs):
         args = [work / SUITES["tools"] / name for name in SUITES["javascript_files"]]
         log = logs / "javascript.tap"
         capture([node, "--import", NETWORK_GUARD.as_uri(), "--test", "--test-reporter=tap", *args], log)
-    return {"javascript": tap(log, SUITES["expected"]["javascript"])}, {"node": node_version}
+    calendar_log = logs / "javascript-calendar.tap"
+    capture([node, "--import", NETWORK_GUARD.as_uri(), "--test", "--test-reporter=tap",
+             CI / "calendar/test-calendar.mjs"], calendar_log)
+    return {"javascript": tap(log, SUITES["expected"]["javascript"]),
+            "javascript_calendar": tap(calendar_log, SUITES["expected"]["javascript_calendar"])}, {"node": node_version}
 
 
 def python_rules(logs):
@@ -152,8 +156,16 @@ def firebase(logs):
         shutil.copyfile(CI / "b06d3/firebase.json", config)
         capture([node, executable, "emulators:exec", "--project", FIXTURES["demo_project"], "--only",
                  "auth,database", "--config", config, command], auth_log, cwd=work, env=env, timeout=210)
+        calendar_log = logs / "firebase-calendar.tap"
+        capture([sys.executable, "-B", CI / "calendar/rules.py", work / "database.rules.json", work / "calendar.rules.json"],
+                logs / "firebase-calendar-projection.log")
+        shutil.copyfile(CI / "calendar/test-rules.mjs", work / "test-calendar-rules.mjs")
+        capture([node, executable, "emulators:exec", "--project", FIXTURES["demo_project"], "--only",
+                 "database", "--config", work / "firebase.json", "node --test --test-reporter=tap test-calendar-rules.mjs"],
+                calendar_log, cwd=work, env=env, timeout=180)
     return {"firebase": tap(log, SUITES["expected"]["firebase"]),
-            **player_checks(auth_log, "firebase_b06d3", "firebase_invite_ack")}, {
+            **player_checks(auth_log, "firebase_b06d3", "firebase_invite_ack"),
+            "firebase_calendar": tap(calendar_log, SUITES["expected"]["firebase_calendar"])}, {
         "node": actual_node, "java": java, "emulator": EMULATOR_VERSION, "emulator_sha256": EMULATOR_SHA,
         "npm_lock_sha256": hash_bytes(lock), **package_versions,
     }
@@ -197,9 +209,12 @@ def browser(logs, executable):
     capture([sys.executable, "-B", CI / "b06d3/test_ux.py", "--chrome", chrome], ux_log, env=env)
     mail_log = logs / "playwright-ux-009.log"
     capture([sys.executable, "-B", CI / "b06d3/test_mail_popup.py", "--chrome", chrome], mail_log, env=env)
+    calendar_log = logs / "playwright-calendar.log"
+    capture([sys.executable, "-B", CI / "calendar/test_browser.py", "--chrome", chrome, "--screens", logs / "screens"],
+            calendar_log, env=env)
     return {"browser_packaged": 9, "browser_extended": extended["PASS"], "browser_migration": 1,
             **player_checks(player_log, "browser_b06d3"), **player_checks(ux_log, "browser_ux_0052"),
-            **player_checks(mail_log, "browser_ux_009")}, {"playwright": actual}
+            **player_checks(mail_log, "browser_ux_009"), **player_checks(calendar_log, "browser_calendar")}, {"playwright": actual}
 
 
 def gate(logs):

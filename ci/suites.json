@@ -13,12 +13,13 @@
   "expected": {
     "javascript": 165, "python": 12, "firebase": 71,
     "browser_packaged": 9, "browser_extended": 22, "browser_migration": 1,
-    "firebase_b06d3": 5, "browser_b06d3": 7, "firebase_invite_ack": 1, "browser_ux_0052": 11, "browser_ux_009": 5
+    "firebase_b06d3": 5, "browser_b06d3": 7, "firebase_invite_ack": 1, "browser_ux_0052": 11, "browser_ux_009": 5,
+    "javascript_calendar": 8, "firebase_calendar": 6, "browser_calendar": 5
   },
   "required_jobs": {
-    "integrity": [], "javascript": ["javascript"], "python": ["python"],
-    "firebase": ["firebase", "firebase_b06d3", "firebase_invite_ack"],
-    "playwright": ["browser_packaged", "browser_extended", "browser_migration", "browser_b06d3", "browser_ux_0052", "browser_ux_009"],
+    "integrity": [], "javascript": ["javascript", "javascript_calendar"], "python": ["python"],
+    "firebase": ["firebase", "firebase_b06d3", "firebase_invite_ack", "firebase_calendar"],
+    "playwright": ["browser_packaged", "browser_extended", "browser_migration", "browser_b06d3", "browser_ux_0052", "browser_ux_009", "browser_calendar"],
     "audit": []
   }
 }

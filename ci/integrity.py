@@ -78,8 +78,15 @@ def review_new_files():
     allowed_addendum = {"ci/integrity.py", "ci/run.py", "ci/suites.json", "ci/b06d3/test_player.py", "ci/b06d3/test_ux.py",
                         "ci/b06d3/test_mail_popup.py", "player-200-b06d3-rc/index.html", "player-200-b06d3-rc/campaign.mjs",
                         "player-200-b06d3-rc/sw.js", "player-200-b06d3-rc/invite-dialog.mjs", "player-200-b06d3-rc/mail-dialog.mjs"}
-    require(set(git("diff", "--name-only", approved_ux).decode().splitlines()) <= allowed_addendum,
-            "File outside UX-009 modified")
+    calendar_base = "5fe273a37860f840f37722e656a35193b9741ee9"
+    git("merge-base", "--is-ancestor", calendar_base, "HEAD")
+    require(set(git("diff", "--name-only", approved_ux, calendar_base).decode().splitlines()) <= allowed_addendum,
+            "The 06D3 baseline includes changes outside UX-009")
+    calendar_ci = {"ci/integrity.py", "ci/run.py", "ci/suites.json"}
+    calendar_dirs = ("alpha-030-calendar-rc/", "player-030-calendar-rc/", "ci/calendar/")
+    calendar_delta = set(git("diff", "--name-only", calendar_base).decode().splitlines())
+    require(all(path in calendar_ci or path.startswith(calendar_dirs) for path in calendar_delta),
+            "Consolidated release or unrelated file changed by World & Calendar")
     added = set(git("diff", "--name-only", "--diff-filter=A", base).decode().splitlines())
     added.update(git("ls-files", "--others", "--exclude-standard").decode().splitlines())
     sensitive = re.compile(
@@ -91,6 +98,8 @@ def review_new_files():
         "player-200-b06d3-rc/icon-192.png": "cea557049376760258b87efa49eaf14af16519e569092b1a16d5c4d671fb015b",
         "player-200-b06d3-rc/icon-512.png": "5bea8a94330b6bf35e4e11524ffb6184888dbb713d31bf6dad2be476615cad41",
     }
+    icons.update({path.replace("player-200-b06d3-rc/", "player-030-calendar-rc/"): digest
+                  for path, digest in tuple(icons.items())})
     from common import hash_bytes
     for filename in sorted(added | changed):
         path = PurePosixPath(filename)
