@@ -21,19 +21,49 @@ def extend(base):
         return f'newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= {maximum}'
 
     stamp = "newData.isString() && newData.val().matches(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)"
+    identity = 'auth != null && auth.uid === $uid && ' + still_bound
+    current = archive + ".child('current')"
+    active = (f"{current}.child('state').val() === 'active'"
+              f" && {current}.child('startedWith').child({binding}).exists()"
+              f" && {current}.child('attendance').child({binding}).exists()")
+    request = "root.child('combat/v1/requests').child($uid)"
+    own_request = (f"{request}.child('id').isString()"
+                   f" && {request}.child('session').val() === {current}.child('id').val()")
+    request_now = 'newData.parent().parent().child("requests").child($uid)'
     rules['combat'] = {'v1': {
         '.read': master,
         '.write': master + ' && newData.exists()',
-        '.validate': ('newData.hasChildren(["revision","device","stamp"]) && newData.child("revision").val() === '
-                      '(data.exists() ? data.child("revision").val() + 1 : 1)'),
+        '.validate': ('newData.hasChildren(["revision","device","stamp"]) && '
+                      '!(newData.child("views").exists() && newData.child("requests").exists()) && (('
+                      + master + ') ? newData.child("revision").val() === '
+                      '(data.exists() ? data.child("revision").val() + 1 : 1) : '
+                      'newData.child("revision").val() === data.child("revision").val())'),
         'revision': {'.validate': integer(9007199254740991)},
         'device': {'.validate': stamp},
         'stamp': {'.validate': stamp},
         'views': {'$uid': {
-            '.read': 'auth != null && auth.uid === $uid && ' + still_bound,
+            '.read': identity,
             '.validate': 'newData.hasChildren(["round","ownTurn"]) && ' + still_bound,
             'round': {'.validate': integer(1000000)},
             'ownTurn': {'.validate': 'newData.isBoolean()'},
+            'turn': {'.validate': stamp + ' && newData.parent().child("ownTurn").val() === true'},
+            '$other': {'.validate': False},
+        }},
+        'requests': {'$uid': {
+            '.read': identity,
+            '.validate': ('newData.hasChildren(["id","session"]) && ' + still_bound + ' && ' + active +
+                          f" && newData.child('session').val() === {current}.child('id').val()"),
+            'id': {'.validate': stamp},
+            'session': {'.validate': 'newData.isString()'},
+            '$other': {'.validate': False},
+        }},
+        'answers': {'$uid': {
+            '.read': identity,
+            '.write': identity + ' && ' + active + ' && ' + own_request + ' && !data.exists() && newData.exists()',
+            '.validate': ('newData.hasChildren(["id","total"]) && ' + request_now +
+                          '.child("id").isString() && newData.child("id").val() === ' + request_now + '.child("id").val()'),
+            'id': {'.validate': stamp},
+            'total': {'.validate': 'newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= -999 && newData.val() <= 999'},
             '$other': {'.validate': False},
         }},
         '$other': {'.validate': False},

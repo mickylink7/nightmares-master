@@ -1,5 +1,29 @@
-import { projection } from './combat-domain.mjs';
-import { COMBAT_PATH, PREVIEW_COMBAT } from '../../player-040-combat-rc/combat-indicator.mjs';
+import { projection, setInitiative } from './combat-domain.mjs';
+import { COMBAT_PATH, PREVIEW_COMBAT, PREVIEW_REQUESTS, PREVIEW_ANSWERS } from '../../player-040-combat-rc/combat-indicator.mjs';
+
+const turnKey = state => state?.round && state.order.some(row => row.id === state.current && !row.excluded)
+    ? state.round + '/' + state.current : null;
+
+function sharedState(state, campaign) {
+    const views = projection(state, campaign);
+    if (state?.turn) {
+        for (const view of Object.values(views)) {
+            if (view.ownTurn) view.turn = state.turn;
+        }
+    }
+    const requests = {};
+    const session = campaign.current;
+    if (state?.request && !state.round && session?.id === state.session && session.state === 'active') {
+        for (const row of state.order) {
+            const uid = campaign.owners?.[row.pg];
+            if (uid && !row.excluded && !Object.hasOwn(state.reported ?? {}, row.id) && session.startedWith?.[row.pg] != null &&
+                campaign.bindings?.[uid] === row.pg && campaign.players?.[row.pg]?.active) {
+                requests[uid] = { id: state.request, session: state.session };
+            }
+        }
+    }
+    return { views, requests };
+}
 
 export function browserCombat(realm) {
     const key = 'nightmares-combat-040:' + realm;
@@ -25,7 +49,39 @@ export function browserCombat(realm) {
     return {
         read,
         save(change) {
-            return update(value => ({ ...value, state: change(value.state), device: value.device ?? crypto.randomUUID() }));
+            return update(value => {
+                let state = change(value.state);
+                const assigned = turnKey(state);
+                if (state) state = { ...state, turn: assigned ?
+                    (assigned === turnKey(value.state) && value.state.turn || crypto.randomUUID()) : null };
+                return { ...value, state, device: value.device ?? crypto.randomUUID() };
+            });
+        },
+        accept(answers, campaign) {
+            return update(value => {
+                const state = value.state;
+                if (!state?.request || state.round) return value;
+                const { requests } = sharedState(state, campaign);
+                const reported = { ...state.reported };
+                let changed = false;
+                const order = state.order.map(row => {
+                    const uid = campaign.owners?.[row.pg];
+                    const answer = answers?.[uid];
+                    if (!requests[uid] || answer?.id !== state.request || Object.hasOwn(reported, row.id) ||
+                        !Number.isInteger(answer.total) || Math.abs(answer.total) > 999) return row;
+                    reported[row.id] = answer.total;
+                    changed = true;
+                    return row;
+                });
+                if (!changed) return value;
+                let next = { ...state, order, reported };
+                for (const row of order) {
+                    if (row.initiative == null && !state.manual?.[row.id] && Object.hasOwn(reported, row.id)) {
+                        next = setInitiative(next, row.id, reported[row.id]);
+                    }
+                }
+                return { ...value, state: next };
+            });
         },
         watch(callback) {
             if (channel) channel.addEventListener('message', callback);
@@ -33,16 +89,18 @@ export function browserCombat(realm) {
         },
         async sync(campaign, send) {
             return navigator.locks.request(key + ':sync', async () => {
-                let views;
+                let payload;
                 const current = await update(value => {
-                    views = projection(value.state, campaign());
-                    const signature = JSON.stringify(views);
+                    payload = sharedState(value.state, campaign());
+                    const signature = JSON.stringify(payload);
+                    const empty = !Object.keys(payload.views).length && !Object.keys(payload.requests).length;
+                    if (empty && value.synced === '{}' && !value.delivery) return value;
                     if (!value.device || (signature === value.synced && !value.delivery)) return value;
                     if (value.delivery?.signature === signature) return value;
                     return { ...value, delivery: { signature, stamp: crypto.randomUUID() } };
                 });
                 if (!current.delivery) return;
-                await send(current.device, current.delivery.stamp, views);
+                await send(current.device, current.delivery.stamp, payload);
                 await update(value => value.delivery?.stamp === current.delivery.stamp ?
                     { ...value, synced: current.delivery.signature, delivery: null } : value);
             });
@@ -51,21 +109,37 @@ export function browserCombat(realm) {
 }
 
 export function previewCombat() {
-    return async (_device, _stamp, views) => {
+    const publish = async (_device, _stamp, { views, requests }) => navigator.locks.request(PREVIEW_REQUESTS, () => {
+        const answers = JSON.parse(localStorage.getItem(PREVIEW_ANSWERS)) ?? {};
+        const kept = Object.fromEntries(Object.entries(answers).filter(([uid, answer]) => requests[uid]?.id === answer.id));
         localStorage.setItem(PREVIEW_COMBAT, JSON.stringify(views));
+        localStorage.setItem(PREVIEW_REQUESTS, JSON.stringify(requests));
+        localStorage.setItem(PREVIEW_ANSWERS, JSON.stringify(kept));
+    });
+    publish.observe = receive => {
+        const refresh = () => receive(JSON.parse(localStorage.getItem(PREVIEW_ANSWERS)) ?? {});
+        const listener = event => { if (!event.key || event.key === PREVIEW_ANSWERS) refresh(); };
+        addEventListener('storage', listener);
+        refresh();
+        return () => removeEventListener('storage', listener);
     };
+    return publish;
 }
 
 export function cloudCombat(sdk, db, ready) {
     const target = sdk.ref(db, COMBAT_PATH);
-    return async (device, stamp, views) => {
+    const publish = async (device, stamp, { views, requests }) => {
         if (!ready()) throw Error('NOT_READY');
         const initial = await sdk.get(target);
         function transition(value) {
             if (!ready() || value?.stamp === stamp) return undefined;
-            if (value?.views && value.device !== device) throw Error('COMBAT_OTHER_DEVICE');
+            if ((value?.views || value?.requests) && value.device !== device) throw Error('COMBAT_OTHER_DEVICE');
+            const answers = Object.fromEntries(Object.entries(value?.answers ?? {}).filter(
+                ([uid, answer]) => requests[uid]?.id === answer.id));
             return { revision: (value?.revision ?? 0) + 1, device, stamp,
-                ...(Object.keys(views).length > 0 && { views }) };
+                ...(Object.keys(views).length > 0 && { views }),
+                ...(Object.keys(requests).length > 0 && { requests }),
+                ...(Object.keys(answers).length > 0 && { answers }) };
         }
         if (initial.val()?.stamp === stamp) return;
         transition(initial.val());
@@ -75,4 +149,6 @@ export function cloudCombat(sdk, db, ready) {
         }, { applyLocally: false });
         if (!result.committed && result.snapshot.val()?.stamp !== stamp) throw error ?? Error('NOT_READY');
     };
+    publish.observe = receive => sdk.onValue(target, snap => receive(snap.val()?.answers ?? {}));
+    return publish;
 }

@@ -34,7 +34,6 @@ const labels = {
 };
 
 const calendar = playerCalendar(byId('campaign-calendar'));
-const combat = combatIndicator(byId('campaign-combat'));
 let combatSource = previewMode ? previewCombatIndicator : null;
 let calendarSource = previewMode ? previewPlayerCalendar : null;
 let identity = null;
@@ -46,11 +45,14 @@ let participate = null;
 let eligibility = null;
 const pending = new Set();
 const sessionPopup = byId('session-invite-dialog');
-const mailDialog = createMailDialog(byId('mail-notification-dialog'), sessionPopup, messageCard);
+const mailPopup = byId('mail-notification-dialog');
+const combat = combatIndicator(byId('campaign-combat'), byId('combat-notification-dialog'),
+    byId('app'), byId('modalRoot'), [sessionPopup, mailPopup]);
+const mailDialog = createMailDialog(mailPopup, sessionPopup, messageCard, combat.hide);
 const invitationDialog = createInviteDialog(sessionPopup, id => {
     if (!live || !navigator.onLine) throw Error('NOT_AVAILABLE');
     return participate(id);
-}, () => { report.textContent = 'Partecipazione confermata.'; }, mailDialog.hide);
+}, () => { report.textContent = 'Partecipazione confermata.'; }, () => { mailDialog.hide(); combat.hide(); });
 
 function personal(detail) {
     document.dispatchEvent(new CustomEvent('campaign-personal', { detail }));
@@ -183,7 +185,10 @@ function renderMail(state) {
 function renderSession(state) {
     session.hidden = !live || state.status === 'idle';
     session.replaceChildren();
-    if (session.hidden || state.status !== 'ready') invitationDialog.close();
+    if (session.hidden || state.status !== 'ready') {
+        invitationDialog.close();
+        combat.setSession(null);
+    }
     if (session.hidden) return;
     if (state.status !== 'ready') {
         session.append(paragraph(state.status === 'loading' ? 'Sessione in verifica…' : 'Sessione non disponibile.'));
@@ -195,6 +200,7 @@ function renderSession(state) {
         if (eligibility(level, xp)) session.append(paragraph('Puoi avanzare di livello! Chiedi conferma al Master.'));
     } else session.append(paragraph('EXP non ancora sincronizzati.'));
     const entries = Object.entries(state.invites);
+    combat.setSession(entries.find(([, invite]) => invite.state === 'active' && invite.joined)?.[0] ?? null);
     const lobby = entries.find(([, invite]) => invite.state === 'lobby');
     invitationDialog.show(lobby ? { id: lobby[0], joined: lobby[1].joined } : null, `${uid}:${identity?.id}`);
     for (const [, invite] of entries) {

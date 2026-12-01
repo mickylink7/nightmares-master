@@ -1,6 +1,6 @@
 import { captureDialogEscape } from './invite-dialog.mjs';
 
-export function createMailDialog(dialog, priorityDialog, renderCard) {
+export function createMailDialog(dialog, priorityDialog, renderCard, beforeOpen = () => {}) {
     const title = dialog.querySelector('h2');
     const introduction = dialog.querySelector('[data-mail-intro]');
     const choices = dialog.querySelector('[data-mail-choices]');
@@ -51,7 +51,7 @@ export function createMailDialog(dialog, priorityDialog, renderCard) {
         } else {
             dialog.setAttribute('aria-describedby', introduction.id);
         }
-        if (!dialog.open) dialog.showModal();
+        if (!dialog.open) { beforeOpen(); dialog.showModal(); }
     }
 
     function dismiss() {

@@ -60,6 +60,7 @@ function participantNames(order) {
 export function createCombatPanel({ realm, campaign, present, ready, openModule }) {
     const store = browserCombat(realm);
     let send;
+    let stopAnswers;
     let sharing = '';
     let notice = '';
     let requested = false;
@@ -72,7 +73,14 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
     let editingHp = false;
 
     function connect(publisher) {
+        stopAnswers?.();
         send = publisher;
+        stopAnswers = send?.observe?.(answers => {
+            const before = store.read().state?.reported;
+            void store.accept(answers, campaign()).then(({ state }) => {
+                if (JSON.stringify(before) !== JSON.stringify(state?.reported)) refreshResponses();
+            }).catch(() => { sharing = 'Iniziative Player non salvate in questo browser.'; status(); });
+        });
         sharing = '';
         notice = '';
         sync();
@@ -127,7 +135,10 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
     }
 
     function call(current) {
-        return current ?? prepareCombat(present());
+        if (current) return current;
+        const state = prepareCombat(present());
+        const session = campaign().current;
+        return session?.state === 'active' ? { ...state, request: crypto.randomUUID(), session: session.id } : state;
     }
 
     function participantForm() {
@@ -276,7 +287,9 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
             form.onsubmit = event => {
                 event.preventDefault();
                 editingInitiative = false;
-                void change(value => setInitiative(value, row.id, number(input)));
+                const total = number(input);
+                void change(value => ({ ...setInitiative(value, row.id, total),
+                    manual: { ...value.manual, [row.id]: true } }));
             };
             panel.append(form);
         } else {
@@ -296,6 +309,9 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
         if (state.round) actions.append(button('Salta turno', () => change(value => skip(value, row.id)),
             row.excluded || state.spent.includes(row.id)));
         if (row.role !== 'pg') actions.append(button('Duplica', () => change(value => duplicate(value, row.id))));
+        if (!state.round && Object.hasOwn(state.reported ?? {}, row.id)) {
+            panel.append(el('p', 'Valore ricevuto dal Player · ' + state.reported[row.id], 'muted'));
+        }
         panel.append(actions);
         if (row.role !== 'pg') {
             const hp = el('details');
@@ -313,6 +329,12 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
         const hpButton = button(showHp ? 'Nascondi PF' : 'Mostra PF', () => { showHp = !showHp; repaint(); });
         hpButton.setAttribute('aria-pressed', String(showHp));
         roster.append(hpButton);
+        if (!state.round && state.request) {
+            const invited = state.order.filter(row => row.role === 'pg' && !row.excluded);
+            const received = invited.filter(row => Object.hasOwn(state.reported ?? {}, row.id)).length;
+            const missing = invited.filter(row => row.initiative == null).length;
+            roster.append(el('p', `Risposte Player ${received}/${invited.length} · Iniziative mancanti ${missing}`, 'muted'));
+        }
         const list = el('ol', '', 'combat-roster');
         list.dataset.hp = String(showHp);
         const legend = el('div', '', 'combat-row combat-column-labels muted');
@@ -333,7 +355,8 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
             const name = el('strong', label, 'combat-row-name');
             name.title = label;
             pick.append(name, el('span', roles[row.role], 'combat-role combat-role-' + row.role),
-                el('span', turn, 'combat-row-status'), el('span', String(row.initiative ?? '—'), 'combat-initiative'));
+                el('span', !state.round && state.request && row.role === 'pg' && !row.excluded ?
+                    (Object.hasOwn(state.reported ?? {}, row.id) ? 'Ricevuta' : row.initiative == null ? 'Manca' : 'Manuale') : turn, 'combat-row-status'), el('span', String(row.initiative ?? '—'), 'combat-initiative'));
             if (showHp && row.hp?.enabled) pick.append(el('span',
                 `PF ${row.hp.current ?? '—'} / ${row.hp.max ?? '—'}`, 'combat-hp'));
             item.append(pick);
@@ -370,6 +393,13 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
             } else {
                 actions.append(button('Avvia combattimento', () => change(start), !state.order.some(row => !row.excluded), true));
             }
+            if (!state.round) actions.append(button('Annulla preparazione', () => {
+                if (confirm('Annullare la preparazione e chiudere le richieste di iniziativa?')) {
+                    selected = null;
+                    editingInitiative = editingHp = false;
+                    void change(() => null, 'Preparazione annullata.');
+                }
+            }));
             actions.append(button('TERMINA COMBATTIMENTO', () => {
                 if (confirm('Terminare il combattimento corrente?')) {
                     selected = null;
@@ -404,6 +434,16 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
         status();
     }
 
-    store.watch(() => { repaint(); sync(); });
+    function refreshResponses() {
+        const target = document.getElementById('combat-module');
+        const field = document.activeElement;
+        if (target?.contains(field) && field.matches('input, select')) {
+            field.addEventListener('blur', () => requestAnimationFrame(() => {
+                if (!target.contains(document.activeElement) || !document.activeElement.matches('input, select, button')) repaint();
+            }), { once: true });
+        } else repaint();
+    }
+
+    store.watch(() => { refreshResponses(); sync(); });
     return { connect, sync, repaint };
 }

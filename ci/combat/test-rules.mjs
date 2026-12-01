@@ -86,3 +86,67 @@ test('Conclusione rimuove tutte le viste senza rimuovere i dati permanenti', asy
     assert.equal((await ref('a', '/views/a').once('value')).val(), null);
     assert.equal((await env.authenticatedContext(master).database().ref(archive + '/revision').once('value')).val(), 3);
 });
+
+const second = '00000000-0000-4000-8000-000000000003';
+const preparation = (revision, id = version) => ({ revision, device, stamp: second,
+    requests: { a: { id, session: 'session-lab' } } });
+
+async function prepare() {
+    await seed(root => root.child(archive + '/current').set({
+        id: 'session-lab', state: 'active', startedWith: { 'pg-a': true }, attendance: { 'pg-a': true },
+    }));
+    await assertSucceeds(ref(master).set(preparation(1)));
+}
+
+test('Richiesta e iniziativa strettamente individuali durante la preparazione', async () => {
+    await prepare();
+    assert.equal((await ref('a', '/requests/a').once('value')).val().id, version);
+    for (const [uid, suffix] of [[null, '/requests/a'], ['b', '/requests/a'], ['a', '/requests'], ['a', '/answers/b']]) {
+        await assertFails(ref(uid, suffix).once('value'));
+    }
+    await assertFails(ref('b', '/answers/a').set({ id: version, total: 14 }));
+    await assertFails(ref('b', '/answers/b').set({ id: version, total: 14 }));
+    await assertFails(ref('a', '/requests/a/id').set(second));
+    await assertSucceeds(ref('a', '/answers/a').set({ id: version, total: -2 }));
+    assert.deepEqual((await ref(master, '/answers/a').once('value')).val(), { id: version, total: -2 });
+    await assertFails(ref('a', '/answers/a').set({ id: version, total: 19 }));
+    await assertFails(ref('a', '/answers/a').remove());
+});
+
+test('Valori e identificatori obsoleti, estranei o non numerici sono respinti', async () => {
+    await prepare();
+    for (const value of [
+        { id: second, total: 14 }, { id: version, total: 1.5 }, { id: version, total: '12' },
+        { id: version, total: -1000 }, { id: version, total: 1000 }, { id: version, total: 7, name: 'Riservato' },
+    ]) await assertFails(ref('a', '/answers/a').set(value));
+    await assertFails(ref('a').update({ 'answers/a': { id: version, total: 12 }, 'views/a': { round: 1, ownTurn: true } }));
+    await assertSucceeds(ref(master).set(preparation(2, second)));
+    await assertFails(ref('a', '/answers/a').set({ id: version, total: 12 }));
+    await assertSucceeds(ref('a', '/answers/a').set({ id: second, total: 12 }));
+});
+
+test('Revoca, assenza o chiusura della sessione invalidano la richiesta', async () => {
+    await prepare();
+    await seed(root => root.child(archive + '/current/attendance/pg-a').remove());
+    await assertFails(ref('a', '/answers/a').set({ id: version, total: 1 }));
+    await seed(root => root.child(archive + '/current/attendance/pg-a').set(true));
+    await seed(root => root.child(archive + '/owners/pg-a').remove());
+    await assertFails(ref('a', '/requests/a').once('value'));
+    await assertFails(ref('a', '/answers/a').set({ id: version, total: 1 }));
+    await seed(root => root.child(archive + '/owners/pg-a').set('a'));
+    await seed(root => root.child(archive + '/current').remove());
+    await assertFails(ref('a', '/answers/a').set({ id: version, total: 1 }));
+});
+
+test('Annullamento e avvio chiudono la richiesta; il token turno resta privato', async () => {
+    await prepare();
+    await assertSucceeds(ref(master).set({ revision: 2, device, stamp: version }));
+    await assertFails(ref('a', '/answers/a').set({ id: version, total: 0 }));
+    await assertSucceeds(ref(master).set(preparation(3, second)));
+    await assertFails(ref(master).set({ ...preparation(4, second), views: state(4).views }));
+    await assertFails(ref(master).set({ ...state(4), views: { b: { round: 1, ownTurn: false, turn: second } } }));
+    await assertSucceeds(ref(master).set({ ...state(4), views: { a: { round: 1, ownTurn: true, turn: second } } }));
+    assert.equal((await ref('a', '/views/a/turn').once('value')).val(), second);
+    await assertFails(ref('b', '/views/a/turn').once('value'));
+    await assertFails(ref('a', '/answers/a').set({ id: second, total: 0 }));
+});
