@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import re
 import sys
 from threading import Thread
 from urllib.parse import urlsplit
@@ -17,6 +18,8 @@ from test_player import Handler, ROOT, backup, button, fixture, select, setup_ma
 
 MASTER = '/alpha-030-calendar-rc/'
 PLAYER = '/player-030-calendar-rc/'
+CACHE = re.search(r"const CACHE=PREFIX\+'([^']+)';", (ROOT / PLAYER[1:] / 'sw.js').read_text(encoding='utf-8')).group(1)
+UPDATE = CACHE + '-fixture'
 
 
 class CalendarHandler(Handler):
@@ -27,7 +30,7 @@ class CalendarHandler(Handler):
         if not path.startswith((MASTER, PLAYER)) or '..' in path or '%' in path:
             return super().do_GET()
         if path == PLAYER + 'sw.js' and self.changed:
-            raw = (ROOT / path[1:]).read_bytes().replace(b"PREFIX+'rc1'", b"PREFIX+'rc2-fixture'")
+            raw = (ROOT / path[1:]).read_bytes().replace(f"PREFIX+'{CACHE}'".encode(), f"PREFIX+'{UPDATE}'".encode())
             self.send_response(200)
             self.send_header('Content-Type', 'text/javascript')
             self.end_headers()
@@ -139,7 +142,7 @@ def run(args):
         page.evaluate('navigator.serviceWorker.ready')
         page.wait_for_function('navigator.serviceWorker.controller !== null')
         assert page.evaluate("navigator.serviceWorker.controller.scriptURL").endswith(PLAYER + 'sw.js')
-        assert page.evaluate("(async()=> (await caches.keys()).some(key=>key.endsWith(':rc1')))()")
+        assert page.evaluate("async cache => (await caches.keys()).some(key=>key.endsWith(':'+cache))", CACHE)
         assert page.evaluate("(async()=> Boolean(await caches.match('./calendar.mjs')) && Boolean(await caches.match('./calendar-panel.mjs')))()")
         page.evaluate("caches.open('stable-cache-sentinel')")
         CalendarHandler.changed = True
@@ -147,8 +150,8 @@ def run(args):
         expect(page.get_by_text('Aggiornamento disponibile', exact=True)).to_be_visible()
         button(page, 'Aggiorna').click()
         button(page, 'Applica aggiornamento').click()
-        page.wait_for_function("async () => (await caches.keys()).some(k=>k.endsWith(':rc2-fixture'))"
-                               " && !(await caches.keys()).some(k=>k.endsWith(':rc1'))")
+        page.wait_for_function("async ([next,prev]) => (await caches.keys()).some(k=>k.endsWith(':'+next))"
+                               " && !(await caches.keys()).some(k=>k.endsWith(':'+prev))", arg=[UPDATE, CACHE])
         assert page.evaluate("caches.has('stable-cache-sentinel')")
         pwa.set_offline(True)
         page.reload(wait_until='domcontentloaded')

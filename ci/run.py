@@ -215,10 +215,14 @@ def browser(logs, executable):
     wheel_log = logs / "playwright-calendar-wheel.log"
     capture([sys.executable, "-B", CI / "calendar/test_wheel.py", "--chrome", chrome, "--screens", logs / "screens"],
             wheel_log, env=env)
+    deployment_log = logs / "playwright-calendar-deployment.log"
+    capture([sys.executable, "-B", CI / "calendar/test_deployment.py", "--chrome", chrome],
+            deployment_log, env=env)
     return {"browser_packaged": 9, "browser_extended": extended["PASS"], "browser_migration": 1,
             **player_checks(player_log, "browser_b06d3"), **player_checks(ux_log, "browser_ux_0052"),
             **player_checks(mail_log, "browser_ux_009"), **player_checks(calendar_log, "browser_calendar"),
-            **player_checks(wheel_log, "browser_calendar_wheel")}, {"playwright": actual}
+            **player_checks(wheel_log, "browser_calendar_wheel"),
+            **player_checks(deployment_log, "browser_calendar_deployment")}, {"playwright": actual}
 
 
 def gate(logs):

@@ -1,6 +1,6 @@
 const PREFIX='twotn-player-calendar:'+self.registration.scope+':';
-const CACHE=PREFIX+'rc1';
-const ASSETS=['./index.html','./campaign.mjs','./calendar.mjs','./calendar-panel.mjs','./invite-dialog.mjs','./mail-dialog.mjs','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const CACHE=PREFIX+'rc2';
+const ASSETS=['./index.html','./campaign.mjs','./calendar.mjs','./calendar-panel.mjs','./deployment.mjs','./invite-dialog.mjs','./mail-dialog.mjs','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 const INDEX=new URL('./index.html',self.registration.scope).href;
 self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);try{await cache.addAll(ASSETS.map(url=>new Request(new URL(url,self.registration.scope),{cache:'reload'})))}catch(e){await caches.delete(CACHE);throw e}})()));
 // First install activates naturally. Upgrades wait for explicit user consent (or closing all old clients).

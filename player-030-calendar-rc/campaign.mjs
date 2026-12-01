@@ -2,6 +2,7 @@ import { createInviteDialog } from './invite-dialog.mjs';
 import { createMailDialog } from './mail-dialog.mjs';
 
 import { cloudPlayerCalendar, playerCalendar, previewPlayerCalendar } from './calendar-panel.mjs';
+import { DEPLOYMENT, assertFirebaseConfig, resolveDeployment } from './deployment.mjs';
 
 const byId = id => document.getElementById(id);
 const status = byId('campaign-status');
@@ -13,13 +14,11 @@ const mail = byId('campaign-mail');
 const mailLink = byId('campaign-mail-link');
 const messages = byId('campaign-messages');
 const session = byId('campaign-session');
-const folder = '/player-030-calendar-rc/';
 const path = location.pathname.replace(/index\.html$/, '');
-const loopback = location.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(location.hostname);
-const localPath = loopback && [folder, '/nightmares-master' + folder].includes(path);
-const previewMode = localPath && location.search === '?preview=1';
-const emulator = localPath && location.search === '?emulator=1';
-const cloud = location.origin === 'https://nightmares-06d3-m0051-stage.web.app' && path === '/nightmares-master' + folder && !location.search;
+const environment = resolveDeployment(location, 'player');
+const previewMode = environment === 'preview';
+const emulator = environment === 'emulator';
+const cloud = environment === 'campaign';
 const masterModules = '../alpha-020-b06d2-rc/js/';
 const offlineKey = `nightmares-calendar-session:${path}:${location.search}`;
 const logoffKey = offlineKey + ':sign-out';
@@ -267,6 +266,9 @@ async function setupPreview() {
 }
 
 async function setupCloud() {
+    const demo = { projectId: 'demo-nightmares-b06d2', apiKey: 'emulator-only', databaseURL: 'https://demo-nightmares-b06d2.firebaseio.com' };
+    const config = emulator ? { firebaseConfig: demo, masterUid: null } : await import(masterModules + 'firebase-config.js');
+    if (!emulator) assertFirebaseConfig(config.firebaseConfig);
     const sdk = 'https://www.gstatic.com/firebasejs/13.4.0/';
     const [{ initializeApp }, authSdk, dbSdk, { createIdentityReader }, { createInboxReader },
         { createSessionReader }, { levelEligible }, { validUid }] = await Promise.all([
@@ -274,9 +276,7 @@ async function setupCloud() {
         import(masterModules + 'identity-reader.js'), import(masterModules + 'inbox-reader.js'),
         import(masterModules + 'session-reader.js'), import(masterModules + 'shared-session.js'), import(masterModules + 'bindings.js'),
     ]);
-    const demo = { projectId: 'demo-nightmares-b06d2', apiKey: 'emulator-only', databaseURL: 'https://demo-nightmares-b06d2.firebaseio.com' };
-    const config = emulator ? { firebaseConfig: demo, masterUid: null } : await import(masterModules + 'firebase-config.js');
-    const app = initializeApp(config.firebaseConfig, 'nightmares-player-calendar-' + (emulator ? 'emulator' : 'campaign'));
+    const app = initializeApp(config.firebaseConfig, 'nightmares-player-calendar-' + (emulator ? 'emulator' : DEPLOYMENT.name));
     const auth = authSdk.initializeAuth(app, { persistence: authSdk.browserSessionPersistence });
     dbSdk.forceWebSockets();
     const db = dbSdk.getDatabase(app);
