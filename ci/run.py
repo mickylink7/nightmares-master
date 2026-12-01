@@ -233,12 +233,16 @@ def browser(logs, executable):
     combat_log = logs / "playwright-combat.log"
     capture([sys.executable, "-B", CI / "combat/test_browser.py", "--chrome", chrome, "--screens", logs / "screens"],
             combat_log, env=env)
+    ergonomics_log = logs / "playwright-combat-ergonomics.log"
+    capture([sys.executable, "-B", CI / "combat/test_browser.py", "--ergonomics", "--chrome", chrome,
+             "--screens", logs / "screens"], ergonomics_log, env=env)
     return {"browser_packaged": 9, "browser_extended": extended["PASS"], "browser_migration": 1,
             **player_checks(player_log, "browser_b06d3"), **player_checks(ux_log, "browser_ux_0052"),
             **player_checks(mail_log, "browser_ux_009"), **player_checks(calendar_log, "browser_calendar"),
             **player_checks(wheel_log, "browser_calendar_wheel"),
             **player_checks(deployment_log, "browser_calendar_deployment"),
-            **player_checks(combat_log, "browser_combat")}, {"playwright": actual}
+            **player_checks(combat_log, "browser_combat"),
+            **player_checks(ergonomics_log, "browser_combat_ergonomics")}, {"playwright": actual}
 
 
 def gate(logs):

@@ -138,3 +138,16 @@ test('profilo produzione esatto con rifiuto dell’altro origin, della query e d
     assert.doesNotThrow(() => assertFirebaseConfig(DEPLOYMENT));
     assert.throws(() => assertFirebaseConfig({ ...DEPLOYMENT, databaseURL: 'https://fixture.invalid' }));
 });
+
+test('catalogo SRD 3.5 riproducibile con 120 varianti per eta dei draghi', () => {
+    assert.equal(BESTIARY.length, 565);
+    assert.equal(new Set(BESTIARY.map(record => record.id)).size, BESTIARY.length);
+    assert(BESTIARY.every(({ en, hp, dice, cr, url }) => en && en.length <= 80 && hp > 0 && dice && cr &&
+        url.startsWith('https://github.com/olimot/srd-v3.5-md/blob/c7f30a0ce11a579f75456746f278a4c75f67b4c1/')));
+    const dragons = BESTIARY.filter(record => record.en.includes('Dragon \u2014'));
+    assert.equal(dragons.length, 120);
+    const black = searchBestiary('Black Dragon great wyrm');
+    assert.equal(black.length, 1);
+    assert.equal(black[0].cr, '22');
+    assert.equal(black[0].hp, 536);
+});

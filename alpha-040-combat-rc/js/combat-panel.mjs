@@ -46,6 +46,17 @@ function inputNumber(label, value, min, max) {
 
 const number = element => element.value === '' ? null : element.valueAsNumber;
 
+function participantNames(order) {
+    const totals = new Map();
+    const seen = new Map();
+    for (const { name } of order) totals.set(name, (totals.get(name) ?? 0) + 1);
+    return new Map(order.map(({ id, name }) => {
+        const index = (seen.get(name) ?? 0) + 1;
+        seen.set(name, index);
+        return [id, totals.get(name) > 1 ? name + ' ' + index : name];
+    }));
+}
+
 export function createCombatPanel({ realm, campaign, present, ready, openModule }) {
     const store = browserCombat(realm);
     let send;
@@ -56,7 +67,9 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
     let showHp = false;
     let query = '';
     let bestiaryOpen = false;
-    const expanded = new Set();
+    let selected = null;
+    let editingInitiative = false;
+    let editingHp = false;
 
     function connect(publisher) {
         send = publisher;
@@ -88,12 +101,15 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
     }
 
     function status() {
-        const node = document.querySelector('#combat-sync');
+        const node = document.getElementById('combat-sync');
         if (!node) return;
         let pending = false;
         try { pending = Boolean(store.read().delivery); } catch { }
         node.textContent = sharing || (running || pending ? 'Aggiornamento Player in attesa di conferma.' :
             !ready() ? 'Connessione non pronta. Le modifiche restano in questo browser.' : '');
+        node.hidden = !node.textContent;
+        const retry = document.getElementById('combat-retry');
+        retry.hidden = !(sharing || pending) || !ready() || running;
     }
 
     async function change(action, success = '') {
@@ -144,11 +160,14 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
         license.href = './BESTIARIO-LICENZA.md';
         license.target = '_blank';
         license.rel = 'noopener noreferrer';
+        let limit = 24;
         function results() {
             list.replaceChildren();
-            for (const creature of searchBestiary(query)) {
+            const matches = searchBestiary(query);
+            for (const creature of matches.slice(0, limit)) {
+                const name = creature.it ?? creature.en;
                 const details = el('details');
-                details.append(el('summary', creature.it === creature.en ? creature.it : `${creature.it} · ${creature.en}`));
+                details.append(el('summary', name === creature.en ? name : `${creature.it} · ${creature.en}`));
                 const link = el('a', 'Scheda completa SRD');
                 link.href = creature.url;
                 link.target = '_blank';
@@ -165,34 +184,29 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
                     event.preventDefault();
                     const amount = number(count);
                     const value = number(hp);
-                    const entry = { name: creature.it, role: 'enemy', initiative: number(init),
+                    const entry = { name, role: 'enemy', initiative: number(init),
                         hp: value === null ? null : { enabled: false, max: value, current: value } };
                     void change(state => addParticipants(call(state), [entry], amount), `${amount} creature aggiunte.`)
                         .then(saved => { if (saved) openModule('combat'); });
                 };
-                details.append(el('p', `PF standard ${creature.hp} · DV ${creature.dice}`), link, form);
+                details.append(el('p', `PF standard ${creature.hp} · DV ${creature.dice} · GS ${creature.cr}`), link, form);
                 list.append(details);
             }
             if (!list.childElementCount) list.append(el('p', 'Nessun risultato. Usa l’inserimento manuale in Combattimento.', 'muted'));
+            if (matches.length > limit) list.append(button('Altre creature', () => { limit += 24; results(); }));
         }
-        search.oninput = () => { query = search.value; results(); };
+        search.oninput = () => { query = search.value; limit = 24; results(); };
         panel.append(label, list, license);
         results();
         return panel;
     }
 
     function hitPoints(row) {
-        const details = el('details');
-        details.open = expanded.has(row.id);
-        details.ontoggle = () => {
-            if (details.open) expanded.add(row.id);
-            else expanded.delete(row.id);
-        };
-        const toggle = el('input');
-        toggle.type = 'checkbox';
-        toggle.checked = row.hp?.enabled === true;
-        const toggleLabel = el('label');
-        toggleLabel.append(toggle, el('span', ' Gestisci PF'));
+        const details = el('div', '', 'combat-point-panel');
+        const enabled = row.hp?.enabled === true;
+        const toggle = button(enabled ? 'Disattiva gestione PF' : 'Attiva gestione PF', () => change(state =>
+            hpSettings(state, row.id, { max: row.hp?.max ?? null, current: row.hp?.current ?? null, enabled: !enabled })));
+        toggle.setAttribute('aria-pressed', String(enabled));
         const [maxLabel, max] = inputNumber('PF massimi', row.hp?.max, 1, 99999);
         const [currentLabel, current] = inputNumber('PF attuali', row.hp?.current, -99999, 99999);
         const form = el('form', '', 'combat-fields');
@@ -201,10 +215,10 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
         form.onsubmit = event => {
             event.preventDefault();
             void change(state => hpSettings(state, row.id, {
-                enabled: toggle.checked, max: number(max), current: number(current),
+                enabled, max: number(max), current: number(current),
             }));
         };
-        form.append(toggleLabel, maxLabel, currentLabel, save);
+        form.append(maxLabel, currentLabel, save);
         const deltaForm = el('form', '', 'combat-fields');
         const [deltaLabel, delta] = inputNumber('Quantità PF', null, 1, 99999);
         delta.required = true;
@@ -217,8 +231,116 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
         }
         deltaForm.prepend(deltaLabel);
         deltaForm.onsubmit = event => event.preventDefault();
-        details.append(el('summary', 'PF'), form, deltaForm);
+        details.append(el('h3', 'Punti ferita'), toggle, form, deltaForm);
         return details;
+    }
+
+    function selectParticipant(id) {
+        selected = id;
+        editingInitiative = false;
+        editingHp = false;
+        repaint();
+        if (id) {
+            const detail = document.getElementById('combat-detail');
+            detail.focus({ preventScroll: true });
+            if (matchMedia('(max-width: 899px)').matches) detail.scrollIntoView({ block: 'nearest' });
+        }
+    }
+
+    function detailPanel(state, names) {
+        const panel = section('Dettaglio partecipante');
+        panel.id = 'combat-detail';
+        panel.classList.add('combat-detail');
+        panel.tabIndex = -1;
+        panel.setAttribute('aria-label', 'Dettaglio partecipante');
+        const index = state.order.findIndex(row => row.id === selected);
+        if (index < 0) {
+            panel.classList.add('combat-detail-empty');
+            panel.append(el('p', 'Seleziona un partecipante dall’ordine delle iniziative.', 'muted'));
+            return panel;
+        }
+        const row = state.order[index];
+        const header = el('div', '', 'combat-detail-header');
+        header.append(el('h3', names.get(row.id)), button('Chiudi dettaglio', () => {
+            selectParticipant(null);
+            document.getElementById('combat-row-' + row.id)?.focus({ preventScroll: true });
+        }));
+        const status = el('p', roles[row.role] + ' · Iniziativa ' + (row.initiative ?? '—'), 'muted');
+        panel.append(header, status);
+        if (editingInitiative) {
+            const form = el('form', '', 'combat-fields');
+            const [label, input] = inputNumber('Iniziativa', row.initiative, -999, 999);
+            const save = button('Salva iniziativa', null, false, true);
+            save.type = 'submit';
+            form.append(label, save, button('Annulla', () => { editingInitiative = false; repaint(); }));
+            form.onsubmit = event => {
+                event.preventDefault();
+                editingInitiative = false;
+                void change(value => setInitiative(value, row.id, number(input)));
+            };
+            panel.append(form);
+        } else {
+            panel.append(button('Modifica iniziativa', () => {
+                editingInitiative = true;
+                repaint();
+                document.querySelector('#combat-detail input')?.focus({ preventScroll: true });
+            }));
+        }
+        const actions = el('div', '', 'combat-actions');
+        for (const [label, delta] of [['Sposta su', -1], ['Sposta giù', 1]]) {
+            const neighbor = state.order[index + delta];
+            actions.append(button(label, () => change(value => move(value, row.id, delta)),
+                !neighbor || (!state.round && neighbor.initiative !== row.initiative)));
+        }
+        actions.append(button(row.excluded ? 'Reinserisci' : 'Escludi', () => change(value => exclude(value, row.id, !row.excluded))));
+        if (state.round) actions.append(button('Salta turno', () => change(value => skip(value, row.id)),
+            row.excluded || state.spent.includes(row.id)));
+        if (row.role !== 'pg') actions.append(button('Duplica', () => change(value => duplicate(value, row.id))));
+        panel.append(actions);
+        if (row.role !== 'pg') {
+            const hp = el('details');
+            hp.open = editingHp;
+            hp.ontoggle = () => { if (hp.isConnected) editingHp = hp.open; };
+            hp.append(el('summary', 'Gestione PF'), hitPoints(row));
+            panel.append(hp);
+        }
+        return panel;
+    }
+
+    function rosterPanel(state, names) {
+        const roster = section('Ordine delle iniziative');
+        roster.classList.add('combat-order');
+        const hpButton = button(showHp ? 'Nascondi PF' : 'Mostra PF', () => { showHp = !showHp; repaint(); });
+        hpButton.setAttribute('aria-pressed', String(showHp));
+        roster.append(hpButton);
+        const list = el('ol', '', 'combat-roster');
+        list.dataset.hp = String(showHp);
+        const legend = el('div', '', 'combat-row combat-column-labels muted');
+        legend.setAttribute('aria-hidden', 'true');
+        legend.append(...['Partecipante', 'Tipo', 'Turno', 'Iniz.', ...(showHp ? ['PF'] : [])].map(label => el('span', label)));
+        roster.append(legend);
+        state.order.forEach(row => {
+            const item = el('li', '', 'combat-entry');
+            const current = row.id === state.current;
+            const turn = row.excluded ? 'Escluso' : current ? 'Corrente' : state.spent.includes(row.id) ? 'Concluso' : '—';
+            item.dataset.turn = turn;
+            if (current) item.setAttribute('aria-current', 'step');
+            const pick = button('', () => selectParticipant(row.id));
+            pick.id = 'combat-row-' + row.id;
+            pick.className = 'combat-row';
+            pick.setAttribute('aria-pressed', String(row.id === selected));
+            const label = names.get(row.id);
+            const name = el('strong', label, 'combat-row-name');
+            name.title = label;
+            pick.append(name, el('span', roles[row.role], 'combat-role combat-role-' + row.role),
+                el('span', turn, 'combat-row-status'), el('span', String(row.initiative ?? '—'), 'combat-initiative'));
+            if (showHp && row.hp?.enabled) pick.append(el('span',
+                `PF ${row.hp.current ?? '—'} / ${row.hp.max ?? '—'}`, 'combat-hp'));
+            item.append(pick);
+            list.append(item);
+        });
+        roster.append(list);
+        return roster;
     }
 
     function tracker() {
@@ -229,8 +351,10 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
         info.setAttribute('role', 'status');
         const shared = el('p', '', 'muted');
         shared.id = 'combat-sync';
+        shared.hidden = true;
         const actions = el('div', '', 'combat-actions');
         const panel = section('Combattimento', info, shared, actions);
+        const names = state ? participantNames(state.order) : null;
         if (!state) actions.append(button('CHIAMA COMBATTIMENTO', () => change(call), false, true));
         else {
             const current = state.order.find(row => row.id === state.current);
@@ -238,57 +362,33 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
             if (state.round) {
                 const heading = el('div', '', 'combat-current');
                 heading.append(el('strong', 'Round ' + state.round),
-                    el('strong', 'Turno · ' + (current?.excluded ? 'partecipante escluso' : current?.name ?? '—')),
-                    el('span', 'Prossimo · ' + (next?.name ?? '—'), 'muted'));
+                    el('strong', 'Turno · ' + (current?.excluded ? 'partecipante escluso' : names.get(current?.id) ?? '—')),
+                    el('span', 'Prossimo · ' + (names.get(next?.id) ?? '—'), 'muted'));
                 panel.insertBefore(heading, actions);
-                actions.append(button('Turno successivo', () => change(advance), !next, true),
+                actions.append(button('PROSSIMO TURNO', () => change(advance), !next, true),
                     button('Correggi ultimo turno', () => change(correct), !state.undo));
             } else {
                 actions.append(button('Avvia combattimento', () => change(start), !state.order.some(row => !row.excluded), true));
             }
             actions.append(button('TERMINA COMBATTIMENTO', () => {
                 if (confirm('Terminare il combattimento corrente?')) {
-                    expanded.clear();
+                    selected = null;
+                    editingInitiative = false;
+                    editingHp = false;
                     void change(() => null, 'Combattimento terminato in questo browser.');
                 }
             }));
         }
-        actions.append(button('Bestiario', () => { bestiaryOpen = !bestiaryOpen; repaint(); }),
-            button('Riprova sincronizzazione Player', sync));
+        const retry = button('Riprova sincronizzazione Player', sync);
+        retry.id = 'combat-retry';
+        retry.hidden = true;
+        actions.append(button('Bestiario', () => { bestiaryOpen = !bestiaryOpen; repaint(); }), retry);
         const layout = el('div', '', 'combat-layout');
         layout.append(panel);
         if (state) {
-            const roster = section('Ordine delle iniziative');
-            roster.append(button(showHp ? 'Nascondi PF' : 'Mostra PF', () => { showHp = !showHp; repaint(); }));
-            const list = el('ol', '', 'combat-roster');
-            state.order.forEach((row, index) => {
-                const item = el('li', '', 'combat-entry');
-                if (row.id === state.current) item.setAttribute('aria-current', 'step');
-                const title = el('strong', row.name);
-                const description = el('span', roles[row.role] + (row.excluded ? ' · Escluso' :
-                    state.spent.includes(row.id) ? ' · Turno concluso' : ''), 'muted');
-                const [initLabel, init] = inputNumber(`Iniziativa · ${row.name}`, row.initiative, -999, 999);
-                init.onchange = () => {
-                    if (init.reportValidity()) void change(value => setInitiative(value, row.id, number(init)));
-                };
-                const order = el('div', '', 'combat-actions');
-                for (const [label, delta] of [['Sposta su', -1], ['Sposta giù', 1]]) {
-                    const neighbor = state.order[index + delta];
-                    order.append(button(label, () => change(value => move(value, row.id, delta)),
-                        !neighbor || (!state.round && neighbor.initiative !== row.initiative)));
-                }
-                order.append(button(row.excluded ? 'Reinserisci' : 'Escludi', () => change(value => exclude(value, row.id, !row.excluded))));
-                if (state.round) order.append(button('Salta turno', () => change(value => skip(value, row.id)),
-                    row.excluded || state.spent.includes(row.id)));
-                if (row.role !== 'pg') order.append(button('Duplica', () => change(value => duplicate(value, row.id))));
-                item.append(title, description, initLabel, order);
-                if (showHp && row.hp?.enabled) item.append(el('span',
-                    `PF ${row.hp.current ?? '—'} / ${row.hp.max ?? '—'}`, 'combat-hp'));
-                if (row.role !== 'pg') item.append(hitPoints(row));
-                list.append(item);
-            });
-            roster.append(list);
-            layout.append(roster);
+            const body = el('div', '', 'combat-console');
+            body.append(rosterPanel(state, names), detailPanel(state, names));
+            layout.append(body);
         }
         const add = el('details');
         add.append(el('summary', 'Aggiungi partecipante'), participantForm());

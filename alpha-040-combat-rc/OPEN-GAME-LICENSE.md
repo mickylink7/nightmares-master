@@ -36,6 +36,6 @@ Open Game License v 1.0a Copyright 2000, Wizards of the Coast, Inc.
 
 System Reference Document Copyright 2000-2003, Wizards of the Coast, Inc.; Authors Jonathan Tweet, Monte Cook, Skip Williams, Rich Baker, Andy Collins, David Noonan, Rich Redman, Bruce R. Cordell, John D. Rateliff, Thomas Reid, James Wyatt, based on original material by E. Gary Gygax and Dave Arneson.
 
-Nightmares Companion SRD Bestiary Selection Copyright 2026, Nightmares Companion contributors.
+Nightmares Companion SRD Bestiary Copyright 2026, Nightmares Companion contributors.
 
 END OF LICENSE

@@ -43,15 +43,42 @@
   #master-calendar>.calendar-structure{grid-column:2;grid-row:1 / span 4}
 }
 .combat-layout,.combat-roster,.combat-bestiary{display:grid;gap:8px;min-width:0}
-.combat-roster{margin:0;padding-inline-start:24px}
-.combat-entry{padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
-.combat-entry[aria-current=step]{border-color:#b9a789;background:#292722}
-.combat-entry>strong,.combat-entry>.muted{margin-inline-end:8px}
-.combat-entry input[type=number]{max-width:9rem}
+.combat-console{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);grid-template-areas:"order detail";gap:12px;align-items:start}
+.combat-order{grid-area:order;min-width:0}
+.combat-detail{grid-area:detail;min-width:0;scroll-margin-block:12px}
+.combat-detail:focus{outline:2px solid #b9a789;outline-offset:3px}
+.combat-detail h3{margin:0}
+.combat-detail-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.combat-roster{list-style:none;margin:0;padding:0;gap:3px}
+.combat-row{display:grid;grid-template-columns:minmax(0,1fr) 4.65rem 4.5rem 2.45rem;align-items:center;gap:8px}
+.combat-order:has([data-hp=true]) .combat-row{grid-template-columns:minmax(0,1fr) 4.65rem 4.5rem 2.45rem minmax(3.5rem,5.25rem)}
+.combat-entry .combat-row{width:100%;min-height:36px;padding:4px 8px;text-align:left;border-color:transparent;border-radius:6px;line-height:1.2}
+.combat-column-labels{padding-inline:8px;font-size:.78rem}
+.combat-entry[aria-current=step] .combat-row{background:#332c21;border-inline-start:3px solid #cfb884}
+.combat-entry .combat-row[aria-pressed=true]{border-color:#b9a789}
+.combat-entry[data-turn=Escluso] .combat-row-name{text-decoration:line-through;color:var(--muted)}
+.combat-entry[data-turn=Concluso] .combat-row-status,.combat-entry[data-turn=Escluso] .combat-row-status{color:var(--muted)}
+.combat-row-name,.combat-hp{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.combat-role,.combat-row-status{font-size:.77rem;white-space:nowrap}
+.combat-role-pg{color:#a7c7dd}.combat-role-ally{color:#acc89c}.combat-role-enemy{color:#e1ae94}.combat-role-other{color:#b9b3b0}
+.combat-initiative,.combat-hp{text-align:right;font-variant-numeric:tabular-nums}
 .combat-current,.combat-actions,.combat-fields{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
-.combat-current{align-items:center;font-size:1.13rem}
+.combat-current{align-items:center;gap:8px 18px;font-size:1.05rem}
+.combat-current>*{padding:3px 8px;border-inline-start:2px solid #b9a789}
 .combat-fields>.work-field{min-width:6rem;flex:1}
 .combat-fields select{width:100%;min-height:44px;background:var(--panel2);color:var(--text);border:1px solid var(--line)}
-.combat-hp{display:inline-block;margin-block:5px;color:#cbb47b}
-.combat-entry details,.combat-bestiary details{margin-block:7px}
+.combat-hp{font-size:.8rem;color:#cbb47b}
+.combat-point-panel{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:8px}
+.combat-bestiary details{margin-block:7px}
 .combat-layout summary,.combat-bestiary summary{cursor:pointer;padding-block:6px}
+@media(max-width:899px){
+  .combat-console{grid-template-columns:minmax(0,1fr);grid-template-areas:"detail" "order"}
+  .combat-detail-empty{display:none}
+}
+@media(max-width:480px){
+  .combat-row{grid-template-columns:minmax(0,1fr) 3.2rem 3.55rem 1.8rem;gap:5px}
+  .combat-order:has([data-hp=true]) .combat-row{grid-template-columns:minmax(0,1fr) 3.2rem 3.55rem 1.8rem 3.3rem}
+  .combat-entry .combat-row{padding-inline:5px}
+  .combat-column-labels{padding-inline:5px}
+  .combat-hp{font-size:.68rem}
+}
