@@ -17,7 +17,7 @@
 
 ## Canone
 
-Il mandato definisce periodi, durata, giorni della settimana, riferimento cronologico e data minima della campagna. I cinque Giorni Fuori dal Tempo sono numerati senza giorno settimanale. L’interfaccia usa `d.C.` e gestisce gli anni da 0 a 9999 come limite tecnico. Il materiale consultato non documenta nomi dei cinque giorni, festività, intercalazioni, dettagli liturgici o data esatta di apertura. L’impostazione iniziale rimane a scelta del Master dal giorno 94 della Veglia dell’anno 400 d.C.
+Il mandato definisce periodi, durata, giorni della settimana, riferimento cronologico e data minima della campagna. I cinque Giorni Fuori dal Tempo sono numerati senza giorno settimanale. L’interfaccia usa `d.C.` e gestisce gli anni da 0 a 9999 come limite tecnico. Il materiale consultato non documenta nomi dei cinque giorni, festività, intercalazioni, dettagli liturgici o data esatta di apertura. Il Master sceglie l’impostazione iniziale nell’anno 400 d.C., dal giorno 94 della Veglia alla fine dell’anno.
 
 ## Collaudo
 

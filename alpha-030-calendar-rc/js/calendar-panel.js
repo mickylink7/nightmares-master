@@ -35,10 +35,10 @@ function labelled(label, node) {
     return wrap;
 }
 
-function dateForm(label, initial, disabled, apply) {
+function dateForm(label, initial, disabled, apply, fixedYear) {
     const initialParts = parts(initial ?? START_DATE);
     const form = element('form', '', 'work-panel');
-    const [yearLabel, year] = input('Anno d.C.', initial === undefined ? '' : initialParts.year, disabled);
+    const [yearLabel, year] = input('Anno d.C.', initial === undefined ? '' : initialParts.year, disabled || fixedYear !== undefined);
     const period = element('select');
     period.disabled = disabled;
     PERIODS.forEach(([name], index) => period.append(new Option(name, index)));
@@ -51,7 +51,7 @@ function dateForm(label, initial, disabled, apply) {
     form.append(yearLabel, labelled('Periodo', period), dayLabel, submit);
     form.onsubmit = event => {
         event.preventDefault();
-        apply(toDate(year.valueAsNumber, Number(period.value), day.valueAsNumber));
+        apply(toDate(fixedYear ?? year.valueAsNumber, Number(period.value), day.valueAsNumber));
     };
     return form;
 }
@@ -155,11 +155,12 @@ export function createCalendarPanel({ canWrite, players, realm }) {
             other.onsubmit = event => { event.preventDefault(); void move(amount.valueAsNumber); };
             current.append(controls, other);
         }
+        const openingYear = date === undefined ? parts(START_DATE).year : undefined;
         const form = dateForm(date === undefined ? 'Imposta data iniziale' : 'Correggi data', date ?? START_DATE, disabled, next => {
             if (next < START_DATE) { notice = 'La data minima è il 94 della Veglia, 400 d.C.'; repaint(); return; }
             if (date !== undefined && !confirm('Correggere la data in ' + formatDate(next) + '?')) return;
             void write(value => ({ ...value, clock: { date: next } }), 'Data salvata.');
-        });
+        }, openingYear);
         if (date === undefined) current.append(form);
         else {
             const edit = element('details');
