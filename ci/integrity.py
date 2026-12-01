@@ -90,9 +90,15 @@ def review_new_files():
     require(all(path in calendar_ci or path.startswith(calendar_dirs) for path in calendar_delta),
             "Consolidated release or unrelated file changed by World & Calendar")
     combat_dirs = ("alpha-040-combat-rc/", "player-040-combat-rc/", "ci/combat/")
-    combat_delta = set(git("diff", "--name-only", approved_calendar).decode().splitlines())
+    approved_combat = "51145209cca76da7273edefc53ceddca84aa726b"
+    git("merge-base", "--is-ancestor", approved_combat, "HEAD")
+    combat_delta = set(git("diff", "--name-only", approved_calendar, approved_combat).decode().splitlines())
     require(all(path in calendar_ci or path.startswith(combat_dirs) for path in combat_delta),
             "Consolidated release or unrelated file changed by Combat & Bestiary")
+    rules_dirs = ("alpha-050-rules-rc/", "player-050-rules-rc/", "ci/rules/")
+    rules_delta = set(git("diff", "--name-only", approved_combat).decode().splitlines())
+    require(all(path in calendar_ci or path.startswith(rules_dirs) for path in rules_delta),
+            "Consolidated release or unrelated file changed by Rules & DM Screen")
     added = set(git("diff", "--name-only", "--diff-filter=A", base).decode().splitlines())
     added.update(git("ls-files", "--others", "--exclude-standard").decode().splitlines())
     sensitive = re.compile(
@@ -107,6 +113,9 @@ def review_new_files():
     icons.update({path.replace("player-200-b06d3-rc/", "player-030-calendar-rc/"): digest
                   for path, digest in tuple(icons.items())})
     icons.update({path.replace("player-200-b06d3-rc/", "player-040-combat-rc/"): digest
+                  for path, digest in tuple(icons.items()) if path.startswith("player-200-b06d3-rc/")})
+    icons.update({path.replace("player-200-b06d3-rc/", folder + "/"): digest
+                  for folder in ("alpha-050-rules-rc", "player-050-rules-rc")
                   for path, digest in tuple(icons.items()) if path.startswith("player-200-b06d3-rc/")})
     from common import hash_bytes
     for filename in sorted(added | changed):
