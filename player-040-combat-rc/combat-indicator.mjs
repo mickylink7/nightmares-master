@@ -8,7 +8,13 @@ export const PREVIEW_ANSWERS = 'nightmares-combat-040-answers';
 export function combatIndicator(target, dialog, app, modalRoot, priorities) {
     const title = dialog.querySelector('h2');
     const text = dialog.querySelector('[data-combat-description]');
+    const modalRound = dialog.querySelector('[data-combat-modal-round]');
     const form = dialog.querySelector('form');
+    const icon = target.querySelector('[data-combat-icon]');
+    const label = target.querySelector('[data-combat-kicker]');
+    const status = target.querySelector('[data-combat-state]');
+    const round = target.querySelector('[data-combat-round]');
+    const counter = target.querySelector('[data-combat-counter]');
     const input = form.elements.total;
     const submit = form.querySelector('button');
     const act = dialog.querySelector('[data-combat-act]');
@@ -18,7 +24,7 @@ export function combatIndicator(target, dialog, app, modalRoot, priorities) {
     let snapshot = {};
 
     function place() {
-        const parent = app.querySelector('.header .grow');
+        const parent = app.querySelector('.header');
         if (parent) {
             if (target.parentNode !== parent) parent.append(target);
         } else if (target.nextElementSibling !== app) app.before(target);
@@ -32,17 +38,25 @@ export function combatIndicator(target, dialog, app, modalRoot, priorities) {
     function refresh() {
         const { view, request, answer } = snapshot;
         const active = Number.isSafeInteger(view?.round) && view.round > 0 && typeof view.ownTurn === 'boolean';
-        target.hidden = !active;
-        target.dataset.turn = active && view.ownTurn ? 'own' : 'wait';
-        target.textContent = active ? 'Round ' + view.round + ' · ' + (view.ownTurn ? 'È il tuo turno' : 'In attesa') : '';
+        const requested = request?.id && request.session === session;
+        const confirmed = requested && answer?.id === request.id && Number.isInteger(answer.total);
+        target.hidden = !active && !confirmed;
+        target.dataset.turn = active ? (view.ownTurn ? 'own' : 'wait') : 'received';
+        icon.textContent = active ? (view.ownTurn ? '\u2694\ufe0e' : '\u25f7') : '\u2713';
+        label.textContent = active ? 'Combattimento' : 'Iniziativa trasmessa';
+        status.textContent = active ? (view.ownTurn ? '\u00c8 il tuo turno' : 'In attesa del turno') :
+            confirmed ? answer.total + ' \u00b7 In attesa dell’avvio' : '';
+        counter.hidden = !active;
+        round.textContent = active ? view.round : '';
         if (priorities.some(item => item.open) || modalRoot.childElementCount) { hide(); return; }
 
-        if (request?.id && request.session === session && answer?.id !== request.id && !active) {
+        if (requested && !confirmed && !active) {
             const key = 'request:' + request.id;
             if (opened !== key) {
                 opened = key;
                 title.textContent = 'INIZIO COMBATTIMENTO';
-                text.textContent = 'Inserisci il risultato complessivo della tua iniziativa.';
+                text.textContent = 'Il Master ha chiamato il combattimento. Tira l’iniziativa.';
+                modalRound.hidden = true;
                 form.hidden = false;
                 act.hidden = true;
                 input.value = '';
@@ -65,7 +79,9 @@ export function combatIndicator(target, dialog, app, modalRoot, priorities) {
         shown = turn;
         opened = 'turn:' + turn;
         title.textContent = 'Turno di ' + player.name;
-        text.textContent = 'Round ' + view.round;
+        modalRound.hidden = false;
+        modalRound.textContent = 'Round ' + view.round;
+        text.textContent = '\u00c8 il momento di agire.';
         form.hidden = true;
         act.hidden = false;
         feedback.textContent = '';
@@ -82,9 +98,9 @@ export function combatIndicator(target, dialog, app, modalRoot, priorities) {
         submit.disabled = true;
         feedback.textContent = 'Invio in corso…';
         try {
-            await adapter.send(identity.split('/')[0], id, input.valueAsNumber);
+            const total = await adapter.send(identity.split('/')[0], id, input.valueAsNumber);
             if (epoch !== generation || snapshot.request?.id !== id) return;
-            snapshot = { ...snapshot, answer: { id } };
+            snapshot = { ...snapshot, answer: { id, total } };
             pending = null;
             refresh();
         } catch {
@@ -155,6 +171,7 @@ previewCombatIndicator.send = (uid, id, total) => navigator.locks.request(PREVIE
         answers[uid] = { id, total };
         localStorage.setItem(PREVIEW_ANSWERS, JSON.stringify(answers));
     }
+    return answers[uid].total;
 });
 
 export function cloudCombatIndicator(sdk, db) {
@@ -190,7 +207,9 @@ export function cloudCombatIndicator(sdk, db) {
     subscribe.send = async (uid, id, total) => {
         const result = await sdk.runTransaction(at('answer', uid), existing => existing ? undefined : { id, total },
             { applyLocally: false });
-        if (result.snapshot.val()?.id !== id) throw Error('STALE_REQUEST');
+        const confirmed = result.snapshot.val();
+        if (confirmed?.id !== id) throw Error('STALE_REQUEST');
+        return confirmed.total;
     };
     return subscribe;
 }

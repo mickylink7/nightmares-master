@@ -82,3 +82,13 @@
   .combat-column-labels{padding-inline:5px}
   .combat-hp{font-size:.68rem}
 }
+
+.combat-prep-side{grid-area:detail;display:grid;gap:12px;min-width:0}
+.combat-prep-side>.combat-order,.combat-prep-side>.combat-detail{grid-area:auto}
+.combat-prep-progress{display:grid;gap:4px;padding-block:4px}
+.combat-prep-progress output{justify-self:end;color:#9bb6a5;font-size:1.65rem;font-weight:750;font-variant-numeric:tabular-nums}
+.combat-prep-progress progress{width:100%;height:8px;accent-color:#9bb6a5}
+.combat-preparation .combat-entry[data-response=received] .combat-row-status{color:#a7c7b3}
+.combat-preparation .combat-entry[data-response=waiting] .combat-row-status{color:#d7bf8e}
+@media(min-width:900px){.combat-preparation{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}}
+@media(max-width:899px){.combat-preparation{grid-template-areas:"order" "detail"}}

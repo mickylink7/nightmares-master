@@ -28,10 +28,25 @@ h1,h2{font-family:Georgia,'Times New Roman',serif;font-weight:600;letter-spacing
  .session-invite-dialog::backdrop{background:rgba(5,7,10,.78)}.session-invite-dialog h2{margin:0 0 8px;color:var(--accent)}
  .session-invite-dialog p{margin:0 0 16px}.session-invite-dialog [role=status]{margin:12px 0 0}.session-invite-dialog [role=status]:empty{display:none}
  .session-invite-dialog button{min-height:44px}
- .combat-status[hidden],#combat-notification-dialog [hidden]{display:none}
- .combat-status{width:fit-content;margin:6px 0 0;padding:2px 8px;border:1px solid #625949;border-radius:20px;color:#dacbbb;background:#292621;font-size:.78rem;font-weight:650}
- .combat-status[data-turn=own]{border-color:#9fc6a8;background:#283d30;color:#d9f4dc}
- #combat-notification-dialog form button{margin-top:12px}
+ .combat-status [hidden],.combat-status[hidden],#combat-notification-dialog [hidden]{display:none}
+ .header:has(>.combat-status:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+ .combat-status{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;width:min(100%,740px);margin:0 auto;padding:10px 12px;border:1px solid #78694d;border-radius:10px;color:#dac8a4;background:#292621}
+ .combat-status[data-turn=own]{border-color:#799987;background:#283b30;color:#bfd6c7}
+ .combat-status[data-turn=received]{color:#e9e5db}
+ .combat-status [data-combat-icon]{font-size:20px;line-height:1;color:#c7b38b}
+ .combat-status[data-turn=own] [data-combat-icon],.combat-status[data-turn=received] [data-combat-icon]{color:#9bb6a5}
+ .combat-status [data-combat-state]{display:block;font-weight:700}
+ .combat-status [data-combat-kicker]{display:block;color:#c7b38b;font-size:.66rem;font-weight:750;letter-spacing:1px;text-transform:uppercase}
+ .combat-status [data-combat-counter]{text-align:center;line-height:1.15;font-variant-numeric:tabular-nums}
+ .combat-status [data-combat-counter] small{display:block;font-size:.69rem;text-transform:uppercase}
+ .combat-status [data-combat-round]{display:block;margin-top:3px;color:var(--text);font-size:1.15rem;font-weight:750}
+ #combat-notification-dialog{border-color:#a39069;text-align:center;padding:clamp(20px,6vw,28px)}
+ #combat-notification-dialog h2{color:#e1d6b7;font:750 clamp(20px,6vw,25px)/1.2 system-ui,sans-serif}
+ #combat-notification-dialog .combat-modal-icon{display:block;margin:0 auto 16px;color:#c7b38b;font-size:34px;line-height:1}
+ #combat-notification-dialog [data-combat-modal-round]{color:var(--muted);font-size:.77rem;text-transform:uppercase}
+ #combat-notification-dialog input{display:block;width:min(100%,8rem);min-height:54px;margin:12px auto 0;text-align:center;font-size:1.45rem;font-variant-numeric:tabular-nums}
+ #combat-notification-dialog .primary{background:#c7b38b;border-color:#c7b38b}
+ #combat-notification-dialog form button{margin-top:16px}
  .mail-notification-dialog [hidden]{display:none}
  .mail-notification-dialog .mail-choices:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
  .mail-notification-dialog .campaign-mail-date{display:block;color:#c8bcab}
@@ -40,14 +55,20 @@ h1,h2{font-family:Georgia,'Times New Roman',serif;font-weight:600;letter-spacing
 .campaign .campaign-mail-card{margin-top:10px;border:1px solid #575149;border-radius:10px;padding:12px}
  .campaign .campaign-mail-date{display:block;color:#c8bcab}.campaign .campaign-mail-card p{margin:8px 0 10px}.campaign .campaign-mail-card button{min-height:44px}
  </style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"></head><body><div id="app"></div><div id="modalRoot"></div><div id="toastRoot"></div>
-<p id="campaign-combat" class="combat-status" role="status" hidden></p>
+<div id="campaign-combat" class="combat-status" role="status" hidden>
+  <span data-combat-icon aria-hidden="true"></span>
+  <div><small data-combat-kicker></small><strong data-combat-state></strong></div>
+  <div data-combat-counter><small>Round</small><span data-combat-round></span></div>
+</div>
 <dialog id="combat-notification-dialog" class="session-invite-dialog" aria-labelledby="combat-notification-title" aria-describedby="combat-notification-description">
+  <span class="combat-modal-icon" aria-hidden="true">\u2694\ufe0e</span>
   <h2 id="combat-notification-title"></h2>
+  <p data-combat-modal-round hidden></p>
   <p id="combat-notification-description" data-combat-description></p>
   <form hidden>
-    <label for="combat-initiative-total">Risultato complessivo dell’iniziativa</label>
+    <label for="combat-initiative-total">Risultato complessivo</label>
     <input id="combat-initiative-total" name="total" type="number" step="1" min="-999" max="999" required>
-    <button class="primary full" type="submit">INVIA INIZIATIVA</button>
+    <button class="primary full" type="submit">CONFERMA INIZIATIVA</button>
   </form>
   <button class="primary full" type="button" data-combat-act hidden>AGISCI</button>
   <p role="status"></p>

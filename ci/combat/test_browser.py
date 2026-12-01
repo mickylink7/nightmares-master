@@ -96,11 +96,12 @@ def run(args):
 
         button(app, 'Avvia combattimento').click()
         indicator = players[0].locator('#campaign-combat')
-        expect(indicator).to_have_text('Round 1 · In attesa')
+        expect(indicator.locator('[data-combat-state]')).to_have_text('In attesa del turno')
+        expect(indicator.locator('[data-combat-round]')).to_have_text('1')
         expect(app.locator('.combat-current')).to_contain_text('Turno · Lupo')
         button(app, 'PROSSIMO TURNO').click()
         button(app, 'PROSSIMO TURNO').click()
-        expect(indicator).to_have_text('Round 1 · È il tuo turno')
+        expect(indicator.locator('[data-combat-state]')).to_have_text('\u00c8 il tuo turno')
         assert 'Lupo' not in indicator.inner_text()
         assert players[0].locator('#campaign-combat button').count() == 0
         print('PASS | Indicatore live esclusivamente personale e scontro avviabile con PF mancanti o a zero', flush=True)

@@ -16,7 +16,7 @@ function sharedState(state, campaign) {
     if (state?.request && !state.round && session?.id === state.session && session.state === 'active') {
         for (const row of state.order) {
             const uid = campaign.owners?.[row.pg];
-            if (uid && !row.excluded && !Object.hasOwn(state.reported ?? {}, row.id) && session.startedWith?.[row.pg] != null &&
+            if (uid && !row.excluded && !state.withdrawn?.[row.id] && session.startedWith?.[row.pg] != null &&
                 campaign.bindings?.[uid] === row.pg && campaign.players?.[row.pg]?.active) {
                 requests[uid] = { id: state.request, session: state.session };
             }

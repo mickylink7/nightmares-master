@@ -305,7 +305,13 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
             actions.append(button(label, () => change(value => move(value, row.id, delta)),
                 !neighbor || (!state.round && neighbor.initiative !== row.initiative)));
         }
-        actions.append(button(row.excluded ? 'Reinserisci' : 'Escludi', () => change(value => exclude(value, row.id, !row.excluded))));
+        actions.append(button(row.excluded ? 'Reinserisci' : 'Escludi', () => change(value => {
+            const next = exclude(value, row.id, !row.excluded);
+            if (!value.round && !row.excluded && Object.hasOwn(value.reported ?? {}, row.id)) {
+                next.withdrawn = { ...value.withdrawn, [row.id]: true };
+            }
+            return next;
+        })));
         if (state.round) actions.append(button('Salta turno', () => change(value => skip(value, row.id)),
             row.excluded || state.spent.includes(row.id)));
         if (row.role !== 'pg') actions.append(button('Duplica', () => change(value => duplicate(value, row.id))));
@@ -323,29 +329,40 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
         return panel;
     }
 
-    function rosterPanel(state, names) {
-        const roster = section('Ordine delle iniziative');
+    function rosterPanel(state, names, rows = state.order, group = '') {
+        const roster = section(group === 'pg' ? 'Iniziative ricevute' : group === 'others' ?
+            'Creature e alleati' : 'Ordine delle iniziative');
         roster.classList.add('combat-order');
-        const hpButton = button(showHp ? 'Nascondi PF' : 'Mostra PF', () => { showHp = !showHp; repaint(); });
-        hpButton.setAttribute('aria-pressed', String(showHp));
-        roster.append(hpButton);
-        if (!state.round && state.request) {
-            const invited = state.order.filter(row => row.role === 'pg' && !row.excluded);
+        if (group !== 'pg') {
+            const hpButton = button(showHp ? 'Nascondi PF' : 'Mostra PF', () => { showHp = !showHp; repaint(); });
+            hpButton.setAttribute('aria-pressed', String(showHp));
+            roster.append(hpButton);
+        }
+        if (group === 'pg') {
+            const invited = rows.filter(row => !row.excluded);
             const received = invited.filter(row => Object.hasOwn(state.reported ?? {}, row.id)).length;
             const missing = invited.filter(row => row.initiative == null).length;
-            roster.append(el('p', `Risposte Player ${received}/${invited.length} · Iniziative mancanti ${missing}`, 'muted'));
+            const summary = el('div', '', 'combat-prep-progress');
+            const progress = el('progress');
+            progress.max = invited.length || 1;
+            progress.value = received;
+            progress.setAttribute('aria-label', 'Risposte Player');
+            summary.append(el('output', received + '/' + invited.length), progress);
+            roster.append(summary, el('p', `Risposte Player ${received}/${invited.length} · Iniziative mancanti ${missing}`, 'muted'));
         }
         const list = el('ol', '', 'combat-roster');
-        list.dataset.hp = String(showHp);
+        list.dataset.hp = String(showHp && group !== 'pg');
         const legend = el('div', '', 'combat-row combat-column-labels muted');
         legend.setAttribute('aria-hidden', 'true');
-        legend.append(...['Partecipante', 'Tipo', 'Turno', 'Iniz.', ...(showHp ? ['PF'] : [])].map(label => el('span', label)));
+        legend.append(...['Partecipante', 'Tipo', group === 'pg' ? 'Risposta' : 'Turno', 'Iniz.', ...(showHp && group !== 'pg' ? ['PF'] : [])].map(label => el('span', label)));
         roster.append(legend);
-        state.order.forEach(row => {
+        rows.forEach(row => {
             const item = el('li', '', 'combat-entry');
             const current = row.id === state.current;
             const turn = row.excluded ? 'Escluso' : current ? 'Corrente' : state.spent.includes(row.id) ? 'Concluso' : '—';
             item.dataset.turn = turn;
+            if (group === 'pg' && !row.excluded) item.dataset.response = Object.hasOwn(state.reported ?? {}, row.id) ?
+                'received' : row.initiative == null ? 'waiting' : 'manual';
             if (current) item.setAttribute('aria-current', 'step');
             const pick = button('', () => selectParticipant(row.id));
             pick.id = 'combat-row-' + row.id;
@@ -357,12 +374,14 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
             pick.append(name, el('span', roles[row.role], 'combat-role combat-role-' + row.role),
                 el('span', !state.round && state.request && row.role === 'pg' && !row.excluded ?
                     (Object.hasOwn(state.reported ?? {}, row.id) ? 'Ricevuta' : row.initiative == null ? 'Manca' : 'Manuale') : turn, 'combat-row-status'), el('span', String(row.initiative ?? '—'), 'combat-initiative'));
-            if (showHp && row.hp?.enabled) pick.append(el('span',
+            if (showHp && group !== 'pg' && row.hp?.enabled) pick.append(el('span',
                 `PF ${row.hp.current ?? '—'} / ${row.hp.max ?? '—'}`, 'combat-hp'));
             item.append(pick);
             list.append(item);
         });
         roster.append(list);
+        if (group === 'pg') roster.append(el('p', 'Puoi inserire o correggere i valori mancanti ed escludere un partecipante.', 'muted'));
+        if (group === 'others' && !rows.length) roster.append(el('p', 'Nessuna creatura o alleato aggiunto.', 'muted'));
         return roster;
     }
 
@@ -376,7 +395,8 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
         shared.id = 'combat-sync';
         shared.hidden = true;
         const actions = el('div', '', 'combat-actions');
-        const panel = section('Combattimento', info, shared, actions);
+        const preparing = state && !state.round && state.request;
+        const panel = section(preparing ? 'Preparazione combattimento' : 'Combattimento', info, shared, actions);
         const names = state ? participantNames(state.order) : null;
         if (!state) actions.append(button('CHIAMA COMBATTIMENTO', () => change(call), false, true));
         else {
@@ -400,7 +420,7 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
                     void change(() => null, 'Preparazione annullata.');
                 }
             }));
-            actions.append(button('TERMINA COMBATTIMENTO', () => {
+            if (state.round || !preparing) actions.append(button('TERMINA COMBATTIMENTO', () => {
                 if (confirm('Terminare il combattimento corrente?')) {
                     selected = null;
                     editingInitiative = false;
@@ -415,15 +435,28 @@ export function createCombatPanel({ realm, campaign, present, ready, openModule 
         actions.append(button('Bestiario', () => { bestiaryOpen = !bestiaryOpen; repaint(); }), retry);
         const layout = el('div', '', 'combat-layout');
         layout.append(panel);
-        if (state) {
-            const body = el('div', '', 'combat-console');
-            body.append(rosterPanel(state, names), detailPanel(state, names));
-            layout.append(body);
-        }
         const add = el('details');
         add.append(el('summary', 'Aggiungi partecipante'), participantForm());
-        panel.append(add);
-        if (bestiaryOpen) layout.append(bestiary());
+        if (preparing) {
+            const body = el('div', '', 'combat-console combat-preparation');
+            const side = el('div', '', 'combat-prep-side');
+            const others = rosterPanel(state, names, state.order.filter(row => row.role !== 'pg'), 'others');
+            others.append(add, actions);
+            side.append(others);
+            if (bestiaryOpen) side.append(bestiary());
+            const detail = detailPanel(state, names);
+            if (selected) side.append(detail);
+            body.append(rosterPanel(state, names, state.order.filter(row => row.role === 'pg'), 'pg'), side);
+            layout.append(body);
+        } else {
+            panel.append(add);
+            if (state) {
+                const body = el('div', '', 'combat-console');
+                body.append(rosterPanel(state, names), detailPanel(state, names));
+                layout.append(body);
+            }
+            if (bestiaryOpen) layout.append(bestiary());
+        }
         return layout;
     }
 
