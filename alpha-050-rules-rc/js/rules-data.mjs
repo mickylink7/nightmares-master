@@ -1,0 +1,122 @@
+import { defects } from './defects-data.mjs';
+
+const manual = pages => 'Manuale di ambientazione definitivo · pp. '+pages;
+const srd = (label,path) => [label,'https://www.d20srd.org/srd/'+path.replace(/(#|$)/,'.htm$1')];
+const chart = (title,rows) => ({title,columns:['1d4','Lesione','Prima menomazione','Seconda menomazione'],rows});
+
+export const rules = [
+    {id:'actions',title:'Azioni in combattimento',category:'Sistema 3.5',keywords:'round standard movimento completa gratuita immediata passo attacco completo',
+        answer:'In un turno ordinario puoi eseguire un’azione standard e una di movimento, oppure un’azione di round completo.',
+        quick:'Un’azione di movimento può sostituire quella standard. Le azioni gratuite sono soggette ai limiti del Master. Un passo di 1,5 m è possibile se non ti sposti altrimenti nel round.',
+        cases:'L’attacco completo richiede normalmente un’azione di round completo. In un round di sorpresa chi può agire ha a disposizione un’azione standard oppure una di movimento.',
+        source:srd('SRD 3.5 · Azioni in combattimento','combat/actionsInCombat'),related:['initiative','attacks']},
+    {id:'initiative',title:'Iniziativa e sorpresa',category:'Sistema 3.5',keywords:'imboscata destrezza d20 primo turno',
+        answer:'Tira 1d20 + modificatore di Destrezza e altri bonus. Agisci in ordine decrescente.',
+        quick:'A parità prevale il modificatore di iniziativa più alto. A parità anche di modificatore si tira di nuovo per determinare l’ordine relativo.',
+        cases:'Prima del proprio primo turno il personaggio è normalmente colto alla sprovvista. Se alcuni combattenti sono sorpresi e altri no, risolvi prima il round di sorpresa.',
+        source:srd('SRD 3.5 · Iniziativa','combat/initiative'),related:['actions','conditions']},
+    {id:'attacks',title:'Attacchi, CA e critici',category:'Sistema 3.5',keywords:'txc tiri per colpire classe armatura opportunità minaccia critico copertura',
+        answer:'1d20 + bonus d’attacco ≥ Classe Armatura colpisce. Un 1 naturale manca e un 20 naturale colpisce e minaccia un critico.',
+        quick:'Conferma la minaccia con un secondo TxC contro la stessa CA. La CA di contatto ignora armatura, scudo e armatura naturale.',
+        cases:'Dadi di danno extra oltre a quelli normali dell’arma non vengono moltiplicati. Per le azioni che provocano, consulta la tabella SRD.',
+        source:srd('SRD 3.5 · Statistiche di combattimento','combat/combatStatistics'),related:['actions','trauma']},
+    {id:'saves',title:'Tiri salvezza',category:'Sistema 3.5',keywords:'ts tempra riflessi volontà costituzione destrezza saggezza cd',
+        answer:'1d20 + bonus base al TS + modificatore pertinente e altri modificatori. Raggiungere la CD è un successo.',
+        quick:'Tempra usa Costituzione, Riflessi Destrezza, Volontà Saggezza. Un 1 naturale fallisce e un 20 naturale riesce.',
+        source:srd('SRD 3.5 · Tiri salvezza','combat/combatStatistics#savingThrows'),related:['trauma','stress']},
+    {id:'conditions',title:'Condizioni ricorrenti',category:'Sistema 3.5',keywords:'scosso frastornato abbagliato assordato cieco prono paura',
+        answer:'Applica tutte le condizioni compatibili. Per effetti incompatibili applica il più grave.',
+        quick:'Scosso: −2 ad attacchi, TS, prove di abilità e caratteristica. Frastornato: nessuna azione, CA invariata. Abbagliato: −1 ad attacchi, Cercare e Osservare.',
+        cases:'Assordato: −4 all’iniziativa, fallimento automatico di Ascoltare e 20% di fallimento per incantesimi con componente verbale.',
+        extended:'Cieco: −2 CA, perde Des alla CA, velocità dimezzata, −4 a Cercare e alla maggior parte delle prove di abilità di For/Des, falliscono le attività che dipendono dalla vista, occultamento totale degli avversari. Prono: −4 agli attacchi in mischia, +4 CA contro distanza e −4 CA contro mischia. Rialzarsi è un’azione di movimento che può provocare.',
+        source:srd('SRD 3.5 · Condizioni','conditionSummary'),related:['backlash','stress','injuries']},
+    {id:'trauma',title:'Trauma e Ferite',category:'Trauma',keywords:'soglia trauma critico danno tempra ferita zona d12 menomazione',
+        answer:'Soglia Trauma = max(10, metà dei PF massimi arrotondata per eccesso). Verifica con un solo TS Tempra.',
+        quick:'Il TS si applica per danno letale effettivo da una singola fonte a soglia raggiunta, critico confermato o effetto esplicito. Tieni conto delle protezioni prima del confronto. Un fallimento causa una Ferita nella zona.',
+        cases:'CD in mischia 15 + mod FOR, a distanza 15 + mod DES, per magia CD dell’effetto anche teorica, per ambiente CD dell’effetto o stabilita dal Master. Critico e soglia insieme aggiungono +2 alla CD.',
+        extended:'Il Master sceglie la zona quando il colpo la determina chiaramente. Altrimenti usa d12. Per un arto, tira d4: dispari sinistro, pari destro.',
+        tables:[{title:'Localizzazione',columns:['1d12','Zona'],rows:[['1','Testa'],['2–6','Torso'],['7–9','Braccio'],['10–12','Gamba']]}],
+        source:manual('85–86, 90, 122'),related:['injuries','healing','saves']},
+    {id:'injuries',title:'Menomazioni per zona',category:'Trauma',keywords:'anatomia d4 lesione testa vista occhio udito torso braccia gambe amputazione soglia',
+        answer:'Due Ferite nella stessa zona portano alla prima menomazione. Altre due portano alla seconda sulla stessa riga.',
+        quick:'Alla prima soglia il Master tira 1d4 o sceglie un esito coerente. Applica le tabelle degli arti separatamente per il lato destro e sinistro. L’azzeramento delle caselle alla soglia non è guarigione.',
+        cases:'Quando la conseguenza più grave sostituisce la precedente, applica solo la più grave. Una riduzione permanente della Costituzione modifica anche PF massimi e Tempra.',
+        extended:'Con una gamba inutilizzabile, le stampelle o una protesi adatta consentono metà velocità, arrotondata per difetto a multipli di 1,5 m con minimo 1,5 m. Senza sostegno si striscia. Con entrambe inutilizzabili occorrono ausili o trasporto. Le penalità al TxC si applicano se si usa l’arto interessato.',
+        tables:[
+            chart('Testa',[[1,'Vista','Perdita di un occhio, −2 a Osservare e TxC a distanza oltre 9 m.','Perdita della vista residua, cecità.'],[2,'Udito','Danno a un orecchio, −4 ad Ascoltare.','Perdita dell’udito residuo, sordità.'],[3,'Voce','Mascella o laringe compromesse, −2 alle prove che richiedono di parlare chiaramente.','Perdita della parola, componenti verbali impossibili.'],[4,'Equilibrio','Lesione neurologica, −2 a iniziativa ed Equilibrio.','−2 alla Destrezza e velocità −3 m.']]),
+            chart('Torso',[[1,'Polmoni','−2 a Tempra contro sforzo e privazione d’aria.','Impossibile correre o caricare, −2 permanente a Costituzione.'],[2,'Organi addominali','−2 a Tempra contro veleni e malattie.','Danno organico, −2 permanente a Costituzione.'],[3,'Gabbia toracica','−2 a Concentrazione e alle prove di Forza sotto sforzo.','Penalità −4 alle stesse prove, attività fisica intensa impossibile.'],[4,'Colonna vertebrale','Velocità −3 m e −2 a Equilibrio.','Cammino impossibile senza sostegno o ausili.']]),
+            chart('Braccia',[[1,'Mano e dita','−2 ai TxC e alle prove manuali con quella mano.','Mano inutilizzabile per impugnare oggetti.'],[2,'Tendini','−2 ai TxC con il braccio, impossibile usare correttamente armi a due mani.','Braccio inutilizzabile.'],[3,'Spalla','−2 ai TxC e alle prove di Forza che coinvolgono il braccio.','Braccio inutilizzabile.'],[4,'Nervi','−2 alle prove di precisione manuale e ai TxC con l’arto.','Perdita permanente della funzionalità del braccio.']]),
+            chart('Gambe',[[1,'Ginocchio','Velocità −3 m.','Gamba inutilizzabile per camminare.'],[2,'Anca','−2 a Saltare, Equilibrio e Acrobazia.','La gamba non sostiene il peso.'],[3,'Piede e caviglia','Velocità −3 m e −2 a Equilibrio.','Impossibile camminare senza sostegno.'],[4,'Nervi','−2 ai TS Riflessi.','Paralisi funzionale della gamba.']])
+        ],source:manual('86–88, 90, 122'),related:['trauma','healing','conditions']},
+    {id:'healing',title:'Trattamento e convalescenza',category:'Trauma',keywords:'cerusico guarire cura due quattro 2 4 giorni kit primo soccorso',
+        answer:'Trattamento riuscito, poi 2 giorni di riposo adeguato oppure 4 di attività ordinaria senza nuovi traumi nella zona.',
+        quick:'Servono un’ora, materiali medici e Guarire alla CD originaria della Ferita corretta dalle circostanze. Il kit conferisce +2 alla prova e consuma un uso.',
+        cases:'I modificatori compatibili si sommano. Il fallimento lascia la Ferita non trattata. Si può ritentare il giorno successivo o dopo un cambiamento concreto delle condizioni.',
+        extended:'Il primo soccorso può stabilizzare un morente. I PF possono tornare al massimo mentre una Ferita è ancora marcata. Ferite in zone diverse possono guarire in parallelo. Le menomazioni persistono e il trattamento ordinario non ricostruisce strutture anatomiche.',
+        tables:[{title:'Modificatori alla CD',columns:['Circostanza','CD'],rows:[['Struttura pulita e attrezzata','−2'],['Strumenti improvvisati','+2'],['Illuminazione insufficiente','+2'],['Ambiente sporco','+2'],['Più di 24 ore dal trauma','+2'],['Distorsione magica anomala','+4']]}],
+        source:manual('89–90, 122'),related:['trauma','injuries','prices']},
+    {id:'stress',title:'Stress e Crollo',category:'Stress',keywords:'paura disperazione soglia penalità 10 shock',
+        answer:'0–6 senza penalità. A 7–9, −2 a Concentrazione e ai TS Volontà contro Paura o Disperazione. A 10: Crollo.',
+        quick:'Il Master assegna +1, +2 o +3 secondo l’evento, senza TS. Critico, Ferita e magia non producono Stress automaticamente.',
+        cases:'In scene scandite in round il Crollo dura 1d4 round. Al termine lo Stress torna a 6 e si acquisisce un Difetto o evolve quello esistente.',
+        source:manual('91–93, 99, 122'),related:['push-rest','defects','conditions']},
+    {id:'push-rest',title:'Spingersi oltre e Riposo Completo',category:'Stress',keywords:'stress volontario lucidità 24 ore oltre +2 dado',
+        answer:'Una volta per scena, dichiara prima del tiro d20: +2 al tiro al costo di +1 Stress.',
+        quick:'Il costo vale anche se il tiro fallisce. Se parti da Stress 9, risolvi il tiro prima del Crollo.',
+        cases:'24 ore di Riposo Completo danno 24 ore di lucidità contro lo Stress involontario. Lo Stress già acquisito e il costo volontario restano.',
+        source:manual('92–93, 99, 122'),related:['stress','defects']},
+    {id:'defects',title:'Difetti acquisiti · tabella d100',category:'Stress',keywords:'crollo trauma difetto evoluzione d100 1d100 percentuale',
+        answer:'Al termine del Crollo applica un Difetto nuovo oppure l’evoluzione di uno esistente.',
+        quick:'Adatta la manifestazione al personaggio. Le conseguenze numeriche indicate sono situazionali e richiedono un legame con il trauma; la rappresentazione ordinaria non richiede una prova aggiuntiva.',
+        tables:[{title:'Difetti acquisiti',columns:['1d100','Difetto','Manifestazione e possibile effetto'],rows:defects}],
+        source:manual('93–99'),related:['stress','push-rest']},
+    {id:'load',title:'Carico Magico e sovraccarico',category:'Magia',keywords:'incantesimo magia limite personale slot concentrazione risonanza recupero',
+        answer:'Per slot aggiungi max(1, livello slot). Limite = max(1, LI effettivo + mod caratteristica + mod tradizione).',
+        quick:'Se il Carico supera il limite, prova Concentrazione a CD 15 + livello slot + eccedenza. Conta un solo Carico personale per personaggio; usa il limite della tradizione con cui lanci.',
+        cases:'Il fallimento causa al massimo un Contraccolpo per lancio. La riuscita del controllo evita il Contraccolpo, senza rimuovere il Carico. Le normali prove 3.5 di lancio conservano le proprie CD.',
+        extended:'Recupera 1 punto per ora completa senza magia, oppure torna a 0 dopo 8 ore di riposo sicuro. I due recuperi non si cumulano nello stesso periodo.',
+        source:manual('100–104, 109, 118, 123'),related:['traditions','backlash','focus','pressure']},
+    {id:'traditions',title:'Tradizioni e limite personale',category:'Magia',keywords:'mago stregone chierico paladino druido warlock bardo ranger ancora multiclasse',
+        answer:'Usa il livello da incantatore effettivo della tradizione attivata.',
+        tables:[{title:'Modificatori',columns:['Tradizione','Caratteristica','Modifica'],rows:[
+            ['Mago','INT','+2'],['Stregone','CAR','−2'],['Chierico','SAG','+1 con Ancora attiva'],['Paladino','SAG','+1 con Ancora attiva, quando acquisisce il lancio'],
+            ['Druido','SAG','0 o ±1 secondo l’ecosistema'],['Warlock','CAR','0'],['Bardo','CAR','0'],['Ranger','SAG','0, quando acquisisce il lancio']]}],
+        cases:'L’Ancora di Chierico e Paladino è il tramite. Il bonus di un focus eventualmente accordato si applica alla prova pertinente, indipendentemente dal limite.',
+        source:manual('110–118, 123'),related:['load','focus']},
+    {id:'backlash',title:'Contraccolpo personale · tabella d6',category:'Magia',keywords:'contraccolpo riflusso disorientamento focus d6 1d6 sovraccarico',
+        answer:'Dopo un controllo del sovraccarico fallito, il Master tira 1d6 oppure sceglie un esito coerente.',
+        quick:'Gli esiti si applicano normalmente dopo la risoluzione dell’incantesimo. Il Contraccolpo non aggiunge Stress e l’eventuale nuovo Carico non causa un secondo controllo per lo stesso lancio.',
+        tables:[{title:'Contraccolpo',columns:['1d6','Esito','Conseguenza'],rows:[
+            [1,'Riflusso doloroso','1d4 danni ai PF più il livello dello slot (minimo 1).'],[2,'Disorientamento','Scosso per 1d4 round.'],
+            [3,'Disturbo sensoriale','Abbagliato e assordato per 1d4 round.'],[4,'Carico residuo','Aggiungi 2 al Carico personale del lanciatore.'],
+            [5,'Focus interrotto','Il focus attivo perde il bonus fino a 10 minuti di riaccordatura. Senza focus il lanciatore è frastornato per 1 round.'],
+            [6,'Riflesso ambientale','Il Master decide come registrare l’aggravamento e descrive una manifestazione percepibile.']
+        ]}],source:manual('103, 109, 123'),related:['load','conditions','pressure']},
+    {id:'focus',title:'Focus, foglie azzurre e rituali',category:'Magia',keywords:'concentrazione accordatura componente reliquia rito ritento assorbimento',
+        answer:'Focus ordinario accordato: +1 solo al controllo del sovraccarico. Eccezionale o foglia azzurra integra e accordata: fino a +2 secondo fonte.',
+        quick:'Il focus ordinario richiede accordatura e almeno una settimana di pratica. Usa il bonus migliore. L’uso come focus non consuma la foglia.',
+        cases:'Se consumata come componente straordinaria, la foglia permette un ritento della prova appena fallita accettando il nuovo esito, oppure annulla il Contraccolpo del lancio. Carico, Pressione e componenti normali rimangono.',
+        extended:'Una foglia accordata può essere focus e componente nello stesso lancio; il consumo avviene una sola volta. Per le procedure rituali consulta la fonte.',
+        source:manual('105–106, 109, 123'),related:['load','backlash','pressure']},
+    {id:'pressure',title:'Pressione Locale e Cerchi Abiurativi',category:'Campagna',keywords:'impronta ambiente capacità saturazione cedimento luogo località',
+        answer:'Impronta max(1, livello slot). Fuori da un Cerchio va all’ambiente; dentro, il Cerchio confina fino a capacità residua.',
+        quick:'L’eccedenza va alla Pressione Locale. Il Master registra l’uso e decide manualmente recupero, ripristino e cedimento.',
+        cases:'Un Cerchio saturo ha capacità residua zero. Il cedimento confermato riversa il Carico confinato nell’ambiente una sola volta e azzera il Cerchio.',
+        extended:'100 è il riferimento di visualizzazione. L’app conserva gli importi superiori. Il registro opera separatamente da Carico personale, calendario e combattimento.',
+        module:'pressure',source:manual('100–103, 107–109')+' · decisioni M008',related:['load','backlash','focus']},
+    {id:'prices',title:'Prezzi e servizi',category:'Campagna',keywords:'economia monete costo guarigione cerusico disponibilità catalogo',
+        answer:'Il catalogo riporta i prezzi di riferimento SRD 3.5. Le cure locali hanno costo variabile.',
+        quick:'Il Master può registrare un prezzo e una disponibilità di campagna preservando il prezzo originale consultabile.',
+        cases:'Le stime per il lancio di incantesimi seguono le unità della fonte SRD. Disponibilità e condizioni locali richiedono conferma del Master.',
+        module:'prices',source:srd('SRD 3.5 · Beni e servizi','equipment/goodsAndServices'),related:['healing']},
+];
+
+export function ruleKey(text) {
+    return text.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase('it');
+}
+
+export function searchRules(query,category='') {
+    const words=ruleKey(query.trim()).split(/\s+/).filter(Boolean);
+    return rules.filter(rule=>(!category||rule.category===category)&&words.every(word=>
+        ruleKey([rule.title,rule.keywords,rule.answer,rule.category].join(' ')).includes(word)));
+}
