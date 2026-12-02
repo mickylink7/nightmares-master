@@ -94,7 +94,8 @@ def run():
                     if offline_sdk and url.startswith(sdk):
                         name = url.removeprefix(sdk)
                         if name in {"firebase-app.js", "firebase-auth.js", "firebase-database.js"}:
-                            route.fulfill(path=Path(offline_sdk) / name, content_type="text/javascript")
+                            route.fulfill(path=Path(offline_sdk) / name, content_type="text/javascript",
+                                          headers={"Access-Control-Allow-Origin": "*"})
                         else:
                             external.append(urlsplit(url).hostname)
                             route.abort()
