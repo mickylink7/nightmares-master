@@ -22,7 +22,7 @@ def integer(low=0):
 
 
 def string(limit, required=False):
-    nonblank = r' && newData.val().matches(/[\s\S]*\S[\s\S]*/)' if required else ''
+    nonblank = r' && newData.val().matches(/.*[^ \t\r\n].*/)' if required else ''
     return f'newData.isString() && newData.val().length <= {limit}{nonblank}'
 
 

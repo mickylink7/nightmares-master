@@ -30,7 +30,7 @@ beforeEach(async()=>{
 });
 function ref(uid,path=''){
     const ctx=uid?env.authenticatedContext(uid):env.unauthenticatedContext();
-    return ctx.database().ref(path);
+    return ctx.database().ref(path||undefined);
 }
 const read=(uid,path)=>ref(uid,path).once('value');
 const seed=()=>assertSucceeds(ref(master,pressure).set(document()));

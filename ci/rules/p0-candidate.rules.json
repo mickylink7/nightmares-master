@@ -404,7 +404,7 @@
               "$place": {
                 ".validate": "newData.getPriority() === null && newData.hasChildren([\"label\", \"note\"]) && $place.matches(/^[A-Za-z0-9_-]{1,80}$/) && $place !== '__proto__' && $place !== 'constructor' && $place !== 'prototype'",
                 "label": {
-                  ".validate": "newData.isString() && newData.val().length <= 100 && newData.val().matches(/[\\s\\S]*\\S[\\s\\S]*/)"
+                  ".validate": "newData.isString() && newData.val().length <= 100 && newData.val().matches(/.*[^ \\t\\r\\n].*/)"
                 },
                 "pressure": {
                   ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 9007199254740991"
@@ -592,7 +592,7 @@
           ".write": "(auth != null && auth.uid === 'NightmaresCISyntheticMaster1' && root.child('masterAccess/v1').child(auth.uid).val() === true) && (!newData.exists() || (root.child('masterContent/v1/pressure').child('data/current').isString() && root.child('masterContent/v1/pressure').child('data/current').val() !== '' && newData.parent().parent().parent().child('masterContent/v1/pressure').child('data/current').val() !== '' && newData.parent().parent().parent().child('masterContent/v1/pressure').child('revision').val() === root.child('masterContent/v1/pressure').child('revision').val() + 1 && newData.parent().parent().parent().child('masterContent/v1/pressure').child('sharingRevision').val() === newData.parent().parent().parent().child('masterContent/v1/pressure').child('revision').val() && (newData.parent().parent().parent().child('masterContent/v1/pressure').child('data/current').val() === root.child('masterContent/v1/pressure').child('data/current').val() || (data.hasChild('label') && newData.child('label').val() === data.child('label').val()))))",
           ".validate": "newData.getPriority() === null && newData.hasChildren([\"label\"]) && root.child('masterContent/v1/pressure').child('data/current').isString() && root.child('masterContent/v1/pressure').child('data/current').val() !== '' && newData.parent().parent().parent().child('masterContent/v1/pressure').child('data/current').val() !== '' && newData.parent().parent().parent().child('masterContent/v1/pressure').child('revision').val() === root.child('masterContent/v1/pressure').child('revision').val() + 1 && newData.parent().parent().parent().child('masterContent/v1/pressure').child('sharingRevision').val() === newData.parent().parent().parent().child('masterContent/v1/pressure').child('revision').val() && (newData.parent().parent().parent().child('masterContent/v1/pressure').child('data/current').val() === root.child('masterContent/v1/pressure').child('data/current').val() || (data.hasChild('label') && newData.child('label').val() === data.child('label').val()))",
           "label": {
-            ".validate": "newData.isString() && newData.val().length <= 100 && newData.val().matches(/[\\s\\S]*\\S[\\s\\S]*/)"
+            ".validate": "newData.isString() && newData.val().length <= 100 && newData.val().matches(/.*[^ \\t\\r\\n].*/)"
           },
           "$other": {
             ".validate": false

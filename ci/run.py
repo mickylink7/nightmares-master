@@ -125,7 +125,7 @@ def place_emulator(dest, lab=None):
     require(hash_bytes(destination.read_bytes()) == EMULATOR_SHA, "RTDB emulator JAR does not match pinned digest")
 
 
-def firebase(logs, lab=None):
+def firebase(logs, lab=None, chrome=None):
     from audit import npm_environment
 
     fixture_hashes()
@@ -161,18 +161,13 @@ def firebase(logs, lab=None):
             env.pop(key, None)
         env.update(XDG_CONFIG_HOME=str(work / "config"), FIREBASE_EMULATORS_PATH=str(cache),
                    NODE_OPTIONS="--import=" + NETWORK_GUARD.as_uri(), NO_PROXY="127.0.0.1,localhost")
+        if chrome:
+            env["CHROMIUM_PATH"] = str(chrome)
         executable = work / "node_modules/firebase-tools/lib/bin/firebase.js"
         log = logs / "firebase-emulator.tap"
         capture([node, executable, "emulators:exec", "--project", FIXTURES["demo_project"], "--only",
                  "database", "--config", work / "firebase.json", "node --test --test-reporter=tap test-rules.mjs"],
                 log, cwd=work, env=env, timeout=180)
-        auth_log = logs / "firebase-b06d3-auth.log"
-        args = [sys.executable, "-B", str(CI / "b06d3/test_auth.py")]
-        command = subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
-        config = work / "firebase-auth.json"
-        shutil.copyfile(CI / "b06d3/firebase.json", config)
-        capture([node, executable, "emulators:exec", "--project", FIXTURES["demo_project"], "--only",
-                 "auth,database", "--config", config, command], auth_log, cwd=work, env=env, timeout=210)
         calendar_log = logs / "firebase-calendar.tap"
         capture([sys.executable, "-B", CI / "calendar/rules.py", work / "database.rules.json", work / "calendar.rules.json"],
                 logs / "firebase-calendar-projection.log")
@@ -196,6 +191,13 @@ def firebase(logs, lab=None):
         capture([node, executable, "emulators:exec", "--project", FIXTURES["demo_project"], "--only",
                  "database", "--config", work / "firebase.json", "node --test --test-reporter=tap test-world-rules.mjs"],
                 world_log, cwd=work, env=env, timeout=180)
+        auth_log = logs / "firebase-b06d3-auth.log"
+        args = [sys.executable, "-B", str(CI / "b06d3/test_auth.py")]
+        command = subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
+        config = work / "firebase-auth.json"
+        shutil.copyfile(CI / "b06d3/firebase.json", config)
+        capture([node, executable, "emulators:exec", "--project", FIXTURES["demo_project"], "--only",
+                 "auth,database", "--config", config, command], auth_log, cwd=work, env=env, timeout=210)
     return {"firebase": tap(log, SUITES["expected"]["firebase"]),
             **player_checks(auth_log, "firebase_b06d3", "firebase_invite_ack"),
             "firebase_calendar": tap(calendar_log, SUITES["expected"]["firebase_calendar"]),
@@ -313,8 +315,15 @@ def main():
     parser.add_argument("--offline-lab", type=Path, help="Use provisioned local inputs, with no automatic downloads")
     args = parser.parse_args()
     lab = args.offline_lab.resolve() if args.offline_lab else None
+    chrome = args.chrome
     if lab:
         require(lab.is_dir() and lab != ROOT and ROOT not in lab.parents, "Offline laboratory must exist outside the repository")
+        if args.job in {"firebase", "playwright"}:
+            require(chrome is not None, "Offline Chromium executable must be specified")
+            chrome = chrome.resolve()
+            require(lab in chrome.parents and chrome.is_file(), "Offline Chromium must be provisioned inside the laboratory")
+            actual = hash_bytes(chrome.read_bytes())
+            require(actual == (lab / "chromium.sha256").read_text(encoding="ascii").strip().lower(), "Offline Chromium digest differs")
     logs = args.out.resolve()
     logs.mkdir(parents=True, exist_ok=True)
     require(sys.version.split()[0] == SUITES["runtimes"]["python"], "Unexpected Python version")
@@ -331,15 +340,9 @@ def main():
             from audit import audit
             counts, details = {}, audit(logs)
     elif args.job == "playwright":
-        if lab:
-            require(args.chrome is not None, "Offline Chromium executable must be specified")
-            browser_path = args.chrome.resolve()
-            require(lab in browser_path.parents and browser_path.is_file(), "Offline Chromium must be provisioned inside the laboratory")
-            actual = hash_bytes(browser_path.read_bytes())
-            require(actual == (lab / "chromium.sha256").read_text(encoding="ascii").strip().lower(), "Offline Chromium digest differs")
-        counts, details = browser(logs, args.chrome)
+        counts, details = browser(logs, chrome)
     elif args.job == "firebase":
-        counts, details = firebase(logs, lab)
+        counts, details = firebase(logs, lab, chrome)
     else:
         counts, details = {"javascript": javascript, "python": python_rules}[args.job](logs)
     expected = {name: SUITES["expected"][name] for name in SUITES["required_jobs"][args.job]}

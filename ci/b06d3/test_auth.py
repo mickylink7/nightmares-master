@@ -80,7 +80,7 @@ def run():
     invites = state.pop("invites")
     set_state(state)
     with serve() as base, sync_playwright() as playwright:
-        browser = playwright.chromium.launch(chromium_sandbox=True)
+        browser = playwright.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'), chromium_sandbox=True)
         try:
             with browser.new_context() as ctx:
                 ctx.set_default_timeout(15000)

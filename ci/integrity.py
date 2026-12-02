@@ -97,7 +97,7 @@ def review_new_files():
     require(all(path in calendar_ci or path.startswith(combat_dirs) for path in combat_delta),
             "Consolidated release or unrelated file changed by Combat & Bestiary")
     rules_dirs = ("alpha-050-rules-rc/", "player-050-rules-rc/", "ci/rules/")
-    p0_files = {"ci/offline_audit.py", "MISSION-008.1-REPORT.md", "MISSION-008.1-CONTINUATION.md",
+    p0_files = {"ci/offline_audit.py", "ci/b06d3/test_auth.py", "MISSION-008.1-REPORT.md", "MISSION-008.1-CONTINUATION.md",
                 "MISSION-008.1-P0-DESIGN.md", "MISSION-008.1-P0-SECURITY-RULES.md",
                 "MISSION-008.1-P0-IMPLEMENTATION.md", "MISSION-008.1-TOOLCHAIN-PLAN.md"}
     rules_delta = set(git("diff", "--name-only", approved_combat).decode().splitlines())

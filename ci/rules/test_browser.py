@@ -86,8 +86,27 @@ def run(args):
         expect(public.locator('#dm-dialog')).to_be_hidden()
         button(public, 'Pressione').click()
         expect(public.get_by_text('Contenuti Master non disponibili.')).to_be_visible()
-        print('PASS | La shell pubblica e l’anteprima non offrono i contenuti privati')
         public.close()
+
+        pwa = browser.new_context(service_workers='allow')
+        pwa.route('**/*', lambda route: route.continue_() if route.request.url.startswith(base + '/') else route.abort())
+        offline = pwa.new_page()
+        offline.goto(base + '/alpha-030-calendar-rc/ux.css')
+        old = 'twotn-master-rules:' + base + MASTER + ':synthetic-legacy'
+        player = 'twotn-player-rules:' + base + PLAYER + ':synthetic-legacy'
+        offline.evaluate('async keys => { for (const key of keys) await caches.open(key); }', [old, player])
+        offline.goto(base + MASTER)
+        offline.evaluate('navigator.serviceWorker.ready')
+        offline.wait_for_function('Boolean(navigator.serviceWorker.controller)')
+        keys = offline.evaluate('caches.keys()')
+        assert old not in keys and player in keys
+        pwa.set_offline(True)
+        offline.reload()
+        expect(offline.locator('#login')).to_be_visible()
+        expect(offline.locator('#dm-dialog')).to_be_hidden()
+        assert player in offline.evaluate('caches.keys()')
+        pwa.close()
+        print('PASS | Shell pubblica, cache Master obsolete eliminate e cache Player preservata')
 
         ctx.route(base + MASTER + 'js/environment.js', lambda route: route.fulfill(
             content_type='text/javascript', body="export const resolveEnvironment=()=> 'campaign';"))
@@ -138,6 +157,7 @@ def run(args):
         print('PASS | Catalogo remoto sintetico e pertinenza della ricerca')
 
         button(master, 'DM Screen').click()
+        button(dm, 'Riferimento rapido').click()
         expect(dm.get_by_text('Risposta sintetica')).to_be_visible()
         master.evaluate("window.dispatchEvent(new Event('test-revoke'))")
         expect(dm).to_be_hidden()
