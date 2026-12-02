@@ -2,6 +2,7 @@
 import json
 import os
 from copy import deepcopy
+from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.parse import urlsplit
 
@@ -72,6 +73,7 @@ def login(ctx, base, email):
 def run():
     assert os.environ.get("FIREBASE_AUTH_EMULATOR_HOST") == "127.0.0.1:9099"
     assert os.environ.get("FIREBASE_DATABASE_EMULATOR_HOST") == "127.0.0.1:9000"
+    offline_sdk = os.environ.get("NIGHTMARES_FIREBASE_WEB_SDK")
     users = make_accounts()
     uids = list(users.values())
     state = setup_fixture(uids)
@@ -89,6 +91,14 @@ def run():
                 def guard(route):
                     url = route.request.url
                     sdk = "https://www.gstatic.com/firebasejs/13.4.0/"
+                    if offline_sdk and url.startswith(sdk):
+                        name = url.removeprefix(sdk)
+                        if name in {"firebase-app.js", "firebase-auth.js", "firebase-database.js"}:
+                            route.fulfill(path=Path(offline_sdk) / name, content_type="text/javascript")
+                        else:
+                            external.append(urlsplit(url).hostname)
+                            route.abort()
+                        return
                     if url.startswith((base + "/", AUTH + "/", DATABASE + "/", sdk)):
                         route.continue_()
                     else:

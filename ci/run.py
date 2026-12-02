@@ -192,6 +192,11 @@ def firebase(logs, lab=None, chrome=None):
                  "database", "--config", work / "firebase.json", "node --test --test-reporter=tap test-world-rules.mjs"],
                 world_log, cwd=work, env=env, timeout=180)
         auth_log = logs / "firebase-b06d3-auth.log"
+        if lab:
+            web_sdk = work / "node_modules/firebase"
+            modules = ("firebase-app.js", "firebase-auth.js", "firebase-database.js")
+            require(all((web_sdk / module).is_file() for module in modules), "Offline Firebase browser modules missing")
+            env["NIGHTMARES_FIREBASE_WEB_SDK"] = str(web_sdk)
         args = [sys.executable, "-B", str(CI / "b06d3/test_auth.py")]
         command = subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
         config = work / "firebase-auth.json"
