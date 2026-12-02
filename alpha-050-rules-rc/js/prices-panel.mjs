@@ -1,11 +1,14 @@
 import { priceCategories,priceKey } from './world-domain.mjs';
-import { prices } from './prices-data.mjs';
 
 export function node(tag,text,cls) {
     const item=document.createElement(tag);
     if(text!==undefined)item.textContent=text;
     if(cls)item.className=cls;
     return item;
+}
+
+export function httpsLink(value) {
+    try {const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url.href:null;} catch {return null;}
 }
 
 export function control(label,action,disabled=false) {
@@ -44,14 +47,23 @@ export function panel(title,...children) {
     return section;
 }
 const entries=Object.entries;
-const searchKey=value=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
+const searchWords=value=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)??[];
+
+export function priceSearchRank(row,query,note) {
+    const words=searchWords(query);
+    if(!words.length)return 0;
+    const names=searchWords([row.name,row.en].join(' '));
+    if(words.every(word=>names.includes(word)))return 0;
+    const context=searchWords([row.category,row.detail,note].join(' '));
+    return words.every(word=>names.includes(word)||context.includes(word))?1:-1;
+}
 
 function showPrice(original) {
     return original?.replace(/\b(cp|sp|gp|pp)\b/g,unit=>({cp:'mr',sp:'ma',gp:'mo',pp:'mp'})[unit])
         .replace(/\bper day\b/g,'al giorno').replace(/\bper mile\b/g,'al miglio') || 'Da stabilire';
 }
 
-export function priceView(target,{records={},save=null,status=null,view={}}={}) {
+export function priceView(target,{prices=[],records={},save=null,status=null,view={}}={}) {
     const search=input('search',view.query??'',{placeholder:'Cerca un oggetto o un servizio…'});
     const categories=node('div',undefined,'world-filter');
     const order=select([['name','Nome A–Z'],['price','Prezzo crescente'],['price-desc','Prezzo decrescente']],view.order??'name');
@@ -79,11 +91,11 @@ export function priceView(target,{records={},save=null,status=null,view={}}={}) 
             button.setAttribute('aria-pressed',String(selected===category));
             return button;
         }));
-        const words=searchKey(search.value.trim()).split(/\s+/).filter(Boolean);
-        const matches=catalog.filter(row=>(!selected||row.category===selected)&&(!favorites||records[row.id]?.favorite)&&
-            words.every(word=>searchKey([row.name,row.en,row.category,row.detail,records[row.id]?.note].join(' ')).includes(word)));
+        const matches=catalog.filter(row=>(!selected||row.category===selected)&&(!favorites||records[row.id]?.favorite))
+            .map(row=>({row,rank:priceSearchRank(row,search.value,records[row.id]?.note)})).filter(result=>result.rank>=0);
         const effective=row=>records[row.id]?.price || row.original || '';
-        matches.sort((a,b)=>{
+        matches.sort(({row:a,rank:first},{row:b,rank:second})=>{
+            if(first!==second)return first-second;
             const name=a.name.localeCompare(b.name,'it');
             if(order.value==='name')return name;
             const x=priceKey(effective(a)),y=priceKey(effective(b));
@@ -91,7 +103,7 @@ export function priceView(target,{records={},save=null,status=null,view={}}={}) 
             return (order.value==='price' ? x-y : y-x)||name;
         });
         feedback.textContent=matches.length+' risultati';
-        list.replaceChildren(...matches.slice(0,limit).map(row=>{
+        list.replaceChildren(...matches.slice(0,limit).map(({row})=>{
             const override=records[row.id]??{};
             const details=node('details',undefined,'world-price-detail');
             details.open=expanded.has(row.id);
@@ -103,9 +115,10 @@ export function priceView(target,{records={},save=null,status=null,view={}}={}) 
             details.append(heading);
             if(row.en&&row.en!==row.name)details.append(node('p',row.en,'muted'));
             if(row.detail)details.append(node('p',row.detail));
-            if(row.source){
+            const source=httpsLink(row.source);
+            if(source){
                 const link=node('a','Fonte SRD 3.5');
-                link.href=row.source;link.target='_blank';link.rel='noopener noreferrer';
+                link.href=source;link.target='_blank';link.rel='noopener noreferrer';
                 details.append(node('p','Prezzo originale · '+row.original),link);
             }
             if(save){
@@ -133,11 +146,13 @@ export function priceView(target,{records={},save=null,status=null,view={}}={}) 
     }
     search.oninput=()=>{limit=30;refresh();};
     order.onchange=refresh;
-    const toolbar=node('div',undefined,'world-controls world-price-tools');
-    toolbar.append(field('Ricerca',search),field('Ordina per',order));
-    if(save)toolbar.append(favorite);
-    target.replaceChildren(panel('Prezzi e Servizi',toolbar,categories,
-        node('p','mo monete d’oro · ma monete d’argento · mr monete di rame · mp monete di platino','muted'),
-        feedback,...(status?[status]:[]),...(add?[add]:[]),list));
+    categories.classList.add('world-price-categories');
+    categories.setAttribute('role','group');
+    categories.setAttribute('aria-label','Categorie dei prezzi');
+    const toolbar=node('div',undefined,'world-price-tools');
+    toolbar.append(feedback,field('Ordina per',order));
+    target.replaceChildren(panel('Prezzi e Servizi',field('Ricerca',search),categories,...(save?[favorite]:[]),toolbar,
+        ...(status?[status]:[]),...(add?[add]:[]),list,
+        node('p','mo monete d’oro · ma monete d’argento · mr monete di rame · mp monete di platino','muted')));
     refresh();
 }

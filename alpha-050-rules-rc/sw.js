@@ -1,16 +1,17 @@
 const scope=self.registration.scope;
 const prefix='twotn-master-rules:'+scope+':';
-const version=prefix+'rc2';
+const version=prefix+'p0-1';
 const index=new URL('index.html',scope).href;
 const assets=new Set([
     'index.html','ux.css','rules.css','manifest.webmanifest','icon-192.png','icon-512.png',
-    'js/register-sw.js','js/dm-screen.mjs','js/rules-data.mjs','js/defects-data.mjs',
-    'js/prices-panel.mjs','js/world-domain.mjs','js/prices-data.mjs',
+    'js/register-sw.js','js/dm-screen.mjs','js/rules-search.mjs',
+    'js/prices-panel.mjs','js/world-domain.mjs',
 ].map(path=>new URL(path,scope).href));
 self.addEventListener('install',event=>event.waitUntil((async()=>{
     const cache=await caches.open(version);
     try { await cache.addAll([...assets].map(url=>new Request(url,{cache:'reload'}))); }
     catch(error) { await caches.delete(version);throw error; }
+    await self.skipWaiting();
 })()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
     for(const key of await caches.keys())if(key.startsWith(prefix)&&key!==version)await caches.delete(key);

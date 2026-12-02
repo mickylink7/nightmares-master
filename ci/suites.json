@@ -16,7 +16,7 @@
     "firebase_b06d3": 5, "browser_b06d3": 7, "firebase_invite_ack": 1, "browser_ux_0052": 11, "browser_ux_009": 5,
     "javascript_calendar": 8, "firebase_calendar": 6, "browser_calendar": 5, "browser_calendar_wheel": 6,
     "browser_calendar_deployment": 4, "javascript_combat": 11, "firebase_combat": 11, "browser_combat": 6, "browser_combat_ergonomics": 4, "browser_combat_invitation": 4,
-    "javascript_world": 9, "firebase_world": 6, "browser_world": 5
+    "javascript_world": 15, "firebase_world": 6, "browser_world": 5
   },
   "required_jobs": {
     "integrity": [], "javascript": ["javascript", "javascript_calendar", "javascript_combat", "javascript_world"], "python": ["python"],

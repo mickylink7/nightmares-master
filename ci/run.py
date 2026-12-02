@@ -109,13 +109,15 @@ def python_rules(logs):
     return {"python": count}, {"python": sys.version.split()[0]}
 
 
-def place_emulator(dest):
+def place_emulator(dest, lab=None):
     filename = f"firebase-database-emulator-v{EMULATOR_VERSION}.jar"
-    cache = Path(os.environ.get("FIREBASE_EMULATORS_PATH", Path.home() / ".cache/firebase/emulators"))
+    cache = lab / "emulators" if lab else Path(os.environ.get("FIREBASE_EMULATORS_PATH", Path.home() / ".cache/firebase/emulators"))
     local = cache / filename
     destination = dest / filename
     if local.is_file():
         shutil.copyfile(local, destination)
+    elif lab:
+        raise RuntimeError("Offline RTDB emulator missing")
     else:
         with urlopen("https://storage.googleapis.com/firebase-preview-drop/emulator/" + filename, timeout=80) as response:
             with destination.open("wb") as out:
@@ -123,7 +125,7 @@ def place_emulator(dest):
     require(hash_bytes(destination.read_bytes()) == EMULATOR_SHA, "RTDB emulator JAR does not match pinned digest")
 
 
-def firebase(logs):
+def firebase(logs, lab=None):
     from audit import npm_environment
 
     fixture_hashes()
@@ -137,7 +139,15 @@ def firebase(logs):
             shutil.copyfile(LAB / name, work / name)
         lock = (work / "package-lock.json").read_bytes()
         env = npm_environment(work)
-        capture([binary("npm.cmd", "npm"), "ci", "--ignore-scripts", "--no-audit", "--no-fund"], logs / "npm-ci.log",
+        npm_options = []
+        cache = work / "emulators"
+        cache.mkdir()
+        if lab:
+            require((lab / "npm-cache" / "_cacache").is_dir(), "Offline npm cache missing")
+            place_emulator(cache, lab)
+            shutil.copytree(lab / "npm-cache" / "_cacache", work / "npm-cache" / "_cacache")
+            npm_options.append("--offline")
+        capture([binary("npm.cmd", "npm"), "ci", "--ignore-scripts", "--no-audit", "--no-fund", *npm_options], logs / "npm-ci.log",
                 cwd=work, env=env, timeout=200)
         require(lock == (work / "package-lock.json").read_bytes(), "npm ci changed the lockfile")
         package_versions = {}
@@ -145,9 +155,8 @@ def firebase(logs):
             actual = json.loads((work / "node_modules" / name / "package.json").read_bytes())["version"]
             require(actual == expected, f"Dependency installation version differs: {name}")
             package_versions[name] = actual
-        cache = work / "emulators"
-        cache.mkdir()
-        place_emulator(cache)
+        if not lab:
+            place_emulator(cache)
         for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
             env.pop(key, None)
         env.update(XDG_CONFIG_HOME=str(work / "config"), FIREBASE_EMULATORS_PATH=str(cache),
@@ -179,8 +188,10 @@ def firebase(logs):
                  "database", "--config", work / "firebase.json", "node --test --test-reporter=tap test-combat-rules.mjs"],
                 combat_log, cwd=work, env=env, timeout=180)
         world_log = logs / "firebase-world.tap"
-        capture([sys.executable, "-B", CI / "rules/rules.py", work / "combat.rules.json", work / "world.rules.json"],
+        capture([sys.executable, "-B", CI / "rules/rules.py", work / "combat.rules.json", work / "world-legacy.rules.json"],
                 logs / "firebase-world-projection.log")
+        capture([sys.executable, "-B", CI / "rules/p0_rules.py", work / "world-legacy.rules.json", work / "world.rules.json"],
+                logs / "firebase-p0-projection.log")
         shutil.copyfile(CI / "rules/test-rules.mjs", work / "test-world-rules.mjs")
         capture([node, executable, "emulators:exec", "--project", FIXTURES["demo_project"], "--only",
                  "database", "--config", work / "firebase.json", "node --test --test-reporter=tap test-world-rules.mjs"],
@@ -299,7 +310,11 @@ def main():
     parser.add_argument("job", choices=(*SUITES["required_jobs"], "gate"))
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--chrome", type=Path)
+    parser.add_argument("--offline-lab", type=Path, help="Use provisioned local inputs, with no automatic downloads")
     args = parser.parse_args()
+    lab = args.offline_lab.resolve() if args.offline_lab else None
+    if lab:
+        require(lab.is_dir() and lab != ROOT and ROOT not in lab.parents, "Offline laboratory must exist outside the repository")
     logs = args.out.resolve()
     logs.mkdir(parents=True, exist_ok=True)
     require(sys.version.split()[0] == SUITES["runtimes"]["python"], "Unexpected Python version")
@@ -309,12 +324,24 @@ def main():
         from integrity import verify
         counts, details = {}, verify()
     elif args.job == "audit":
-        from audit import audit
-        counts, details = {}, audit(logs)
+        if lab:
+            from offline_audit import audit_offline
+            counts, details = {}, audit_offline(logs, lab / "advisories")
+        else:
+            from audit import audit
+            counts, details = {}, audit(logs)
     elif args.job == "playwright":
+        if lab:
+            require(args.chrome is not None, "Offline Chromium executable must be specified")
+            browser_path = args.chrome.resolve()
+            require(lab in browser_path.parents and browser_path.is_file(), "Offline Chromium must be provisioned inside the laboratory")
+            actual = hash_bytes(browser_path.read_bytes())
+            require(actual == (lab / "chromium.sha256").read_text(encoding="ascii").strip().lower(), "Offline Chromium digest differs")
         counts, details = browser(logs, args.chrome)
+    elif args.job == "firebase":
+        counts, details = firebase(logs, lab)
     else:
-        counts, details = {"javascript": javascript, "python": python_rules, "firebase": firebase}[args.job](logs)
+        counts, details = {"javascript": javascript, "python": python_rules}[args.job](logs)
     expected = {name: SUITES["expected"][name] for name in SUITES["required_jobs"][args.job]}
     require(counts == expected, "Actual counts differ from suite manifest")
     report = {"status": "PASS", "job": args.job, "counts": counts, "details": details}

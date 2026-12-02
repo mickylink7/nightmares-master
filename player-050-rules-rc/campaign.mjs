@@ -37,25 +37,16 @@ const calendar = playerCalendar(byId('campaign-calendar'));
 let combatSource = previewMode ? previewCombatIndicator : null;
 let calendarSource = previewMode ? previewPlayerCalendar : null;
 const placeView=byId('campaign-place');
-const previewPlaceKey='nightmares-world-050-place';
 const showPlace=value=>{
-    const label=typeof value?.label==='string' && value.label.length<=100 ? value.label : '';
-    placeView.textContent=label?'Località · '+label:'';
-    placeView.hidden=!label;
+    const label=typeof value?.label==='string' && value.label.length<=100 && Object.keys(value).length===1 ? value.label : '';
+    placeView.textContent=label?'Località · '+label:'Località non disponibile';
+    placeView.hidden=false;
 };
-let placeSource=previewMode ? receive => {
-    const refresh=()=>{
-        try{receive(JSON.parse(localStorage.getItem(previewPlaceKey)));}catch{receive(null);}
-    };
-    const storage=event=>{if(event.key===previewPlaceKey||event.key===null)refresh();};
-    addEventListener('storage',storage);
-    refresh();
-    return ()=>removeEventListener('storage',storage);
-} : null;
+let placeSource=null;
 let stopPlace, observedPlace='';
 function setPlace(account,pg){
     const key=account&&pg&&placeSource?account+':'+pg:'';
-    if(key===observedPlace)return;
+    if(key===observedPlace&&key)return;
     observedPlace=key;
     stopPlace?.();
     stopPlace=undefined;
@@ -325,7 +316,19 @@ async function setupCloud() {
         dbSdk.connectDatabaseEmulator(db, '127.0.0.1', 9000);
     }
     calendarSource = cloudPlayerCalendar(dbSdk, db);
-    placeSource=receive=>dbSdk.onValue(dbSdk.ref(db,'pressure/v1/place'),snapshot=>receive(snapshot.val()),()=>receive(null));
+    placeSource=receive=>{
+        let stopLabel;
+        let generation=0;
+        const stopConnection=dbSdk.onValue(dbSdk.ref(db,'.info/connected'),snapshot=>{
+            const ticket=++generation;
+            stopLabel?.();
+            stopLabel=undefined;
+            receive(null);
+            if(snapshot.val()===true)stopLabel=dbSdk.onValue(dbSdk.ref(db,'campaignContext/v1/place'),
+                value=>{if(ticket===generation)receive(value.val());},()=>{if(ticket===generation)receive(null);});
+        },()=>receive(null));
+        return ()=>{++generation;stopConnection();stopLabel?.();};
+    };
     combatSource = cloudCombatIndicator(dbSdk, db);
     eligibility = levelEligible;
     const inbox = createInboxReader(dbSdk, db, auth, renderMail);

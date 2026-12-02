@@ -1,6 +1,7 @@
-export const PRESSURE_PATH = 'pressure/v1';
-export const PRICES_PATH = 'market/v1';
-export const PREVIEW_PLACE = 'nightmares-world-050-place';
+export const PRIVATE_PATH = 'masterContent/v1';
+export const PRESSURE_PATH = `${PRIVATE_PATH}/pressure`;
+export const PRICES_PATH = `${PRIVATE_PATH}/market`;
+export const PLACE_PATH = 'campaignContext/v1/place';
 const ID = /^[a-zA-Z0-9_-]{1,80}$/;
 const own = (map, key) => Object.hasOwn(map, key);
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -38,8 +39,24 @@ function place(value) {
 }
 function entry(value) {
     check(record(value) && ID.test(value.place) && typeof value.kind === 'string');
-    return { at: integer(value.at, 1), place: value.place, kind: name(value.kind, 40), ambient: integer(value.ambient ?? 0),
+    const event = { at: integer(value.at, 1), place: value.place, kind: name(value.kind, 40), ambient: integer(value.ambient ?? 0),
         confined: integer(value.confined ?? 0) };
+    if (value.changes !== undefined) {
+        event.changes = map(value.changes, change => {
+            check(record(change));
+            const point = value => ['collapsed','active','failed','absent'].includes(value) ? value : integer(value);
+            return { before: point(change.before), after: point(change.after) };
+        });
+    }
+    if (value.noteChange !== undefined) {
+        check(event.kind === 'note' && record(value.noteChange));
+        event.noteChange = {before: noteText(value.noteChange.before), after: noteText(value.noteChange.after)};
+    }
+    return event;
+}
+function noteText(value) {
+    check(typeof value === 'string' && value.length <= 500);
+    return value;
 }
 export function normalizePressure(value) {
     value ??= {};
@@ -51,7 +68,14 @@ export function normalizePressure(value) {
     check(Object.values(history).every(event => own(places,event.place)));
     return { places, current, history };
 }
+export function normalizePreviewPressure(value) {
+    const state = normalizePressure(value);
+    check(Object.values(state.history).every(event => !Object.hasOwn(event,'noteChange')),
+        'Lo storico delle annotazioni è disponibile solo nell’archivio Master.');
+    return state;
+}
 export const currentLabel = state => state.places[state.current]?.label || '';
+export const operationalCircles = place => Object.values(place.circles).filter(circle => !circle.failed).length;
 
 export function pressureCommand(raw, operation) {
     const state = normalizePressure(raw);
@@ -80,16 +104,28 @@ export function pressureCommand(raw, operation) {
         };
         switch (kind) {
         case 'current': state.current = placeId; break;
-        case 'pressure': selected.pressure = integer(operation.amount); break;
+        case 'pressure': {
+            const before = selected.pressure ?? 'collapsed';
+            selected.pressure = integer(operation.amount);
+            event.changes = { pressure: { before, after: selected.pressure } };
+            break;
+        }
         case 'note':
-            check(typeof operation.note === 'string' && operation.note.length <= 500);
-            selected.note = operation.note; break;
+            event.noteChange = { before: selected.note, after: noteText(operation.note) };
+            selected.note = event.noteChange.after;
+            break;
         case 'circle':
             check(ID.test(circleId) && !item);
-            selected.circles[circleId] = circle({ capacity: operation.amount, load: 0, failed: false }); break;
-        case 'load':
+            selected.circles[circleId] = circle({ capacity: operation.amount, load: 0, failed: false });
+            event.changes = { capacity: { before: 'absent', after: selected.circles[circleId].capacity } };
+            break;
+        case 'load': {
             check(item && !item.failed,'Cerchio non attivo.');
-            item.load = integer(operation.amount,0,item.capacity); break;
+            const before = item.load;
+            item.load = integer(operation.amount,0,item.capacity);
+            event.changes = { load: { before, after: item.load } };
+            break;
+        }
         case 'cast': {
             check(!circleId || item && !item.failed,'Cerchio non attivo.');
             const imprint = Math.max(1,integer(operation.amount));
@@ -99,15 +135,21 @@ export function pressureCommand(raw, operation) {
             event.confined = confined;
             break;
         }
-        case 'fail':
+        case 'fail': {
             check(item && !item.failed,'Cerchio già ceduto o assente.');
-            ambient(item.load);
+            const load = item.load;
+            const pressure = selected.pressure ?? 'collapsed';
+            ambient(load);
             item.load = 0;
             item.failed = true;
+            event.changes = { state: { before: 'active', after: 'failed' }, load: { before: load, after: 0 },
+                pressure: { before: pressure, after: selected.pressure ?? 'collapsed' } };
             break;
+        }
         case 'restore':
             check(item && item.failed,'Cerchio non ceduto.');
             item.failed = false;
+            event.changes = { state: { before: 'failed', after: 'active' } };
             break;
         default: throw Error('Operazione sconosciuta.');
         }

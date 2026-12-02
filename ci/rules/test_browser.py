@@ -1,4 +1,4 @@
-"""Browser qualification on loopback with synthetic registries and identities."""
+"""Loopback browser coverage of the application shell and a synthetic P0 adapter."""
 import argparse
 from contextlib import contextmanager
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -11,8 +11,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'b06d3'))
-from test_player import Handler, ROOT, button, select, setup_master
-
+from test_player import Handler, ROOT, button
 
 MASTER = '/alpha-050-rules-rc/'
 PLAYER = '/player-050-rules-rc/'
@@ -38,108 +37,115 @@ def serve():
             thread.join()
 
 
-def fixture():
-    layouts = {
-        3: (17, 29, 43, 61, 83), 5: (13,), 6: (23, 71), 10: (19, 31, 47),
-        12: (11,), 15: (37, 59), 19: (41,), 20: (53, 67, 89), 24: (73,),
-    }
-    return {'kind': 'nightmares-pressure-seed', 'version': 1, 'data': {'current': 'place-3', 'places': {
-        f'place-{n}': {'label': f'Stazione di prova {n:02}', 'pressure': None if n in (8, 14, 22) else 0,
-            'circles': {f'circle-{i}': {'capacity': capacity, 'load': 0,
-                                      'failed': False, 'compromised': (n + i) % 7 == 0}
-                        for i, capacity in enumerate(layouts.get(n, ()), 1)}}
-        for n in range(1, 25)}}}
+ADAPTER = '''
+import {initialState} from '../../alpha-020-b06d2-rc/js/session-domain.js';
+const base='masterContent/v1', share='campaignContext/v1/place';
+const records={
+    [base+'/compendium/index']:{one:{title:'Regola sintetica',category:'Prova'}},
+    [base+'/compendium/topics/one']:{answer:'Risposta sintetica',cases:'Esempio distinto',extended:'Spiegazione di prova',source:'Laboratorio'},
+    [base+'/catalog']:{one:{name:'Corda di prova',category:'Equipaggiamento',original:'5 gp'},
+         other:{name:'Servizio sintetico',category:'Prestazioni',detail:'Prezzo da concordare'}},
+    [base+'/market']:{revision:1,data:{entries:{}}},
+    [base+'/pressure']:{revision:1,data:{current:'one',places:{
+         one:{label:'Località Alfa',pressure:8,note:'',circles:{a:{capacity:31,load:7,failed:false}}},
+         two:{label:'Località Beta',pressure:13,note:''},
+    }}},
+};
+export const connect=async(session,state,connection,error,access)=>{
+    let live=true;
+    const watchers=new Map();
+    const cloud={
+        ready:()=>live,read:async path=>structuredClone(records[path]??null),
+        watch(path,cb){watchers.set(path,cb);queueMicrotask(cb);return ()=>watchers.delete(path);},
+        async update(changes){
+            Object.assign(records,structuredClone(changes));
+            document.documentElement.dataset.shared=records[share]?.label??'';
+            for(const callback of [...watchers.values()])callback();
+        },
+    };
+    window.addEventListener('test-revoke',()=>{live=false;access(null);});
+    session(true);state({...initialState(),revision:0});connection(true);access(cloud);
+    return {logout:async()=>{live=false;access(null);session(false);}};
+};
+'''
 
 
 def run(args):
     with serve() as base, sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=args.chrome)
-        ctx = browser.new_context(viewport={'width': 1440, 'height': 1080})
+        browser = pw.chromium.launch(executable_path=args.chrome, chromium_sandbox=True)
+        ctx = browser.new_context(viewport={'width': 1440, 'height': 1080}, service_workers='block')
         ctx.route('**/*', lambda route: route.continue_() if route.request.url.startswith(base + '/') else route.abort())
-        master = setup_master(ctx, base, MASTER)
+        public = ctx.new_page()
+        public.goto(base + MASTER + '#dm-dialog')
+        expect(public.locator('#login')).to_be_visible()
+        expect(button(public, 'Apri DM Screen')).to_have_count(0)
+        for asset in ('rules-data.mjs', 'prices-data.mjs', 'defects-data.mjs'):
+            assert public.request.get(base + MASTER + 'js/' + asset).status == 404
+        public.goto(base + MASTER + '?preview=1')
+        button(public, 'DM Screen').click()
+        expect(public.locator('#dm-dialog')).to_be_hidden()
+        button(public, 'Pressione').click()
+        expect(public.get_by_text('Contenuti Master non disponibili.')).to_be_visible()
+        print('PASS | La shell pubblica e l’anteprima non offrono i contenuti privati')
+        public.close()
+
+        ctx.route(base + MASTER + 'js/environment.js', lambda route: route.fulfill(
+            content_type='text/javascript', body="export const resolveEnvironment=()=> 'campaign';"))
+        ctx.route(base + MASTER + 'js/candidate-cloud.js', lambda route: route.fulfill(content_type='text/javascript', body=ADAPTER))
+        master = ctx.new_page()
+        master.goto(base + MASTER)
         args.screens.mkdir(parents=True, exist_ok=True)
-        button(master, 'Combattimento').click()
-        combat = master.locator('#combat-module')
-        marker = combat.evaluate('(node) => (node.dataset.testMarker = "live")')
-        assert marker == 'live'
         button(master, 'DM Screen').click()
         dm = master.locator('#dm-dialog')
-        dm.get_by_label('Cerca una regola').fill('imboscata')
-        button(dm.get_by_role('navigation', name='Regole disponibili'), 'Iniziativa e sorpresa').click()
-        expect(dm.get_by_text('Tira 1d20', exact=False)).to_be_visible()
-        dm.get_by_label('Cerca una regola').fill('convalescenza')
-        button(dm.get_by_role('navigation', name='Regole disponibili'), 'Trattamento e convalescenza').click()
+        expect(dm.get_by_text('Risposta sintetica')).to_be_visible()
+        button(dm, 'Casi particolari').click()
+        expect(dm.get_by_text('Esempio distinto')).to_be_visible()
+        expect(dm.get_by_text('Risposta sintetica')).to_have_count(0)
+        button(dm, 'Regola estesa').click()
+        expect(dm.get_by_text('Spiegazione di prova')).to_be_visible()
+        master.screenshot(path=args.screens / 'p0-dm-desktop.png', animations='disabled')
+        master.set_viewport_size({'width': 360, 'height': 780})
+        assert dm.evaluate('(el) => el.scrollWidth <= el.clientWidth')
+        master.screenshot(path=args.screens / 'p0-dm-mobile.png', animations='disabled')
         button(dm, 'Chiudi DM Screen').click()
-        expect(combat).to_have_attribute('data-test-marker', 'live')
-        button(master, 'DM Screen').click()
-        expect(dm.get_by_role('heading', name='Trattamento e convalescenza')).to_be_visible()
-        button(dm, '← Indietro').click()
-        expect(dm.get_by_role('heading', name='Iniziativa e sorpresa')).to_be_visible()
-        master.screenshot(path=args.screens / 'm008-dm-desktop.png', animations='disabled')
-        button(dm, 'Chiudi DM Screen').click()
-        print('PASS | DM Screen contestuale, sinonimi, navigazione indietro e riapertura senza rimontare il combattimento')
+        print('PASS | Apertura autorizzata, tre livelli e layout del compendio')
 
         button(master, 'Pressione').click()
         registry = master.locator('#world-pressure')
-        data = fixture()
-        places = data['data']['places']
-        assert len(places) == 24
-        assert sum(len(place['circles']) for place in places.values()) == 19
-        assert sum(bool(place['circles']) for place in places.values()) == 9
-        registry.get_by_label('Seed privato del registro').set_input_files({
-            'name': 'scenario-demo.json', 'mimeType': 'application/json', 'buffer': json.dumps(data).encode()})
-        master.once('dialog', lambda dialog: dialog.accept())
-        button(registry, 'Importa seed').click()
-        expect(registry.locator('.world-pressure-value')).to_have_text('0 / 100')
-        expect(registry.locator('.world-circle')).to_have_count(5)
-        master.screenshot(path=args.screens / 'm008-pressure-desktop.png', animations='disabled')
-        print('PASS | Registro artificiale, valori iniziali e griglia dei Cerchi')
-
-        player = ctx.new_page()
-        player.goto(base + PLAYER + '?preview=1')
-        select(player, 1)
-        expect(player.locator('#campaign-place')).to_have_text('Località · Stazione di prova 03')
-        registry.get_by_label('Località', exact=True).select_option('place-14')
-        expect(registry.locator('.world-pressure-value')).to_have_text('Pressione crollata')
-        registry.get_by_label('Località', exact=True).select_option('place-17')
+        expect(registry.locator('.world-pressure-value')).to_have_text('8 / 100')
+        button(registry, 'Condividi il nome effettivo').click()
+        expect(master.locator('html')).to_have_attribute('data-shared', 'Località Alfa')
+        expect(button(registry, 'Ritira la condivisione')).to_be_enabled()
+        registry.get_by_label('Etichetta da condividere').fill('Nome alternativo')
+        button(registry, 'Condividi etichetta').click()
+        expect(master.locator('html')).to_have_attribute('data-shared', 'Nome alternativo')
+        button(registry, 'Ritira la condivisione').click()
+        expect(master.locator('html')).to_have_attribute('data-shared', '')
+        button(registry, 'Condividi il nome effettivo').click()
+        expect(master.locator('html')).to_have_attribute('data-shared', 'Località Alfa')
+        registry.get_by_label('Località', exact=True).select_option('two')
         button(registry, 'Imposta come località corrente').click()
-        expect(player.locator('#campaign-place')).to_have_text('Località · Stazione di prova 17')
-        expect(player.get_by_text('Capacità residua', exact=False)).to_have_count(0)
-        print('PASS | Proiezione in anteprima sul Player associato e aggiornamento della località')
+        expect(master.locator('html')).to_have_attribute('data-shared', '')
+        master.screenshot(path=args.screens / 'p0-pressure-mobile.png', animations='disabled')
+        print('PASS | Pubblicazione, modifica, ritiro e cambio di località dal Master')
 
         button(master, 'Prezzi').click()
         market = master.locator('#world-market')
         market.get_by_label('Ricerca').fill('corda')
-        expect(market.get_by_role('status').first).to_contain_text('risultat')
-        choose = market.locator('details.world-price-detail').first
-        assert choose.evaluate('''item => {
-            const star=item.parentElement.querySelector(':scope > button').getBoundingClientRect();
-            const row=item.querySelector('summary').getBoundingClientRect();
-            return Math.abs((star.top+star.height/2)-(row.top+row.height/2))<row.height/2;
-        }''')
-        choose.locator('summary').click()
-        expect(choose.get_by_text('Prezzo originale', exact=False)).to_be_visible()
-        master.screenshot(path=args.screens / 'm008-prices-desktop.png', animations='disabled')
-        master.set_viewport_size({'width': 412, 'height': 890})
-        master.screenshot(path=args.screens / 'm008-prices-mobile.png', animations='disabled')
-        print('PASS | Catalogo bilingue, ricerca e prezzo originale consultabile in viewport ridotto')
+        expect(market.get_by_role('status').first).to_have_text('1 risultati')
+        expect(market.get_by_text('Servizio sintetico')).to_have_count(0)
+        master.screenshot(path=args.screens / 'p0-prices-mobile.png', animations='disabled')
+        print('PASS | Catalogo remoto sintetico e pertinenza della ricerca')
 
-        offline = browser.new_context()
-        public = offline.new_page()
-        public.goto(base + MASTER)
-        public.evaluate('navigator.serviceWorker.ready')
-        public.wait_for_function('Boolean(navigator.serviceWorker.controller)')
-        offline.set_offline(True)
-        public.reload()
-        button(public, 'Apri DM Screen').click()
-        public.get_by_label('Cerca una regola').fill('d100')
-        button(public, 'Difetti acquisiti · tabella d100').click()
-        expect(public.locator('#dm-dialog tbody tr')).to_have_count(100)
-        public.get_by_label('Cerca una regola').fill('prezzi')
-        button(public.get_by_role('navigation', name='Regole disponibili'), 'Prezzi e servizi').click()
-        public.get_by_text('Catalogo prezzi SRD 3.5', exact=True).click()
-        expect(public.get_by_role('status').last).to_contain_text('278 risultati')
-        print('PASS | Compendio, tutte le 100 righe del d100 e prezzi pubblici disponibili offline')
+        button(master, 'DM Screen').click()
+        expect(dm.get_by_text('Risposta sintetica')).to_be_visible()
+        master.evaluate("window.dispatchEvent(new Event('test-revoke'))")
+        expect(dm).to_be_hidden()
+        expect(master.get_by_text('Risposta sintetica')).to_have_count(0)
+        expect(master.get_by_label('Ricerca')).to_have_count(0)
+        button(master, 'DM Screen').click()
+        expect(dm).to_be_hidden()
+        print('PASS | Revoca svuota il DOM e blocca la riapertura')
         print(json.dumps({'PASS': 5, 'FAIL': 0, 'SKIPPED': 0, 'BLOCKED': 0}))
         browser.close()
 

@@ -1,79 +1,72 @@
+import { PLACE_PATH, PRESSURE_PATH } from './world-domain.mjs';
 import { canonical } from '../../alpha-020-b06d2-rc/js/backup.js';
 
-function documentState(raw, normalize) {
+export class WorldRevisionConflict extends Error {
+    constructor() {
+        super('Registro aggiornato da un’altra finestra. Rivedi i dati e riprova.');
+    }
+}
+
+export function pressureForStorage(data) {
+    const places=Object.fromEntries(Object.entries(data.places).map(([id,place])=>[id,{...place,events:{}}]));
+    for(const [id,{place,...event}] of Object.entries(data.history))places[place].events[id]=event;
+    return {current:data.current,places};
+}
+
+function pressureFromStorage(data) {
+    if(!data)return data;
+    const history={};
+    const places=Object.fromEntries(Object.entries(data.places??{}).map(([place,{events,...row}])=>{
+        for(const [id,event] of Object.entries(events??{})){
+            if(Object.hasOwn(history,id)||['__proto__','constructor','prototype'].includes(id))throw Error('Storico non valido.');
+            history[id]={...event,place};
+        }
+        return [place,row];
+    }));
+    return {current:data.current,places,history};
+}
+
+function documentState(raw, normalize, path) {
     const revision = raw?.revision ?? 0;
     if (!Number.isSafeInteger(revision) || revision < 0) throw Error('Revisione del registro non valida.');
-    return { revision, data: normalize(raw?.data) };
+    const data=path===PRESSURE_PATH?pressureFromStorage(raw?.data):raw?.data;
+    return { revision, data: normalize(data) };
 }
 
-function transition(raw, expected, mutate, normalize, project) {
-    const current = documentState(raw, normalize);
-    if (current.revision !== expected) {
-        // Recognize a completed retry even if another writer has since advanced the revision.
-        if (mutate(current.data) === null) return undefined;
-        throw Error('Registro aggiornato da un’altra finestra. Rivedi i dati e riprova.');
-    }
-    const data = mutate(current.data);
-    if (data === null) return undefined;
-    const normalized = normalize(data);
-    return { revision: current.revision+1,data:normalized,...project(normalized) };
-}
-
-export function worldStore(path, normalize, project, cloud, publicKey) {
-    const key = 'nightmares-050-preview:' + path;
-    const read = () => JSON.parse(localStorage.getItem(key));
-    if (!cloud) return {
-        watch(receive, error) {
-            const refresh = () => {
-                try { receive(documentState(read(), normalize)); } catch { error(); }
-            };
-            const onStorage = event => { if (!event.key || event.key === key) refresh(); };
-            addEventListener('storage', onStorage);
-            refresh();
-            return () => removeEventListener('storage', onStorage);
-        },
-        write(expected, mutate) {
-            return navigator.locks.request(key, () => {
-                const next = transition(read(),expected,mutate,normalize,project);
-                if (next) {
-                    localStorage.setItem(key,JSON.stringify(next));
-                    if(publicKey){
-                        if(next.place)localStorage.setItem(publicKey,JSON.stringify(next.place));
-                        else localStorage.removeItem(publicKey);
-                    }
-                }
-                return documentState(next ?? read(),normalize);
-            });
-        },
-    };
-    const { sdk, db, ready } = cloud;
-    const ref = sdk.ref(db,path);
+export function worldStore(path, normalize, cloud) {
     return {
-        watch(receive, error) {
-            return sdk.onValue(ref,snap => {
-                try { receive(documentState(snap.val(),normalize)); } catch { error(); }
-            },error);
-        },
-        async write(expected, mutate) {
-            if (!ready()) throw Error('Connessione non pronta.');
-            const prior = await sdk.get(ref);
-            if (!transition(prior.val(),expected,mutate,normalize,project)) return documentState(prior.val(),normalize);
-            let failure;
-            let duplicate;
-            const result = await sdk.runTransaction(ref,raw => {
+        watch(receive,error) {
+            let generation=0;
+            const stop=cloud.watch(`${path}/revision`,async()=>{
+                const ticket=++generation;
                 try {
-                    if (!ready()) throw Error('Connessione non pronta.');
-                    const next=transition(raw ?? prior.val(),expected,mutate,normalize,project);
-                    duplicate=!next;
-                    return next;
-                } catch (error) {
-                    failure=error;
-                    return undefined;
+                    const raw=await cloud.read(path);
+                    if(ticket===generation&&cloud.ready())receive(documentState(raw,normalize,path));
+                } catch { if(ticket===generation&&cloud.ready())error(); }
+            },error);
+            return ()=>{++generation;stop();};
+        },
+        async write(expected,mutate,shared) {
+            if(!cloud.ready())throw Error('Connessione non pronta.');
+            const current=documentState(await cloud.read(path),normalize,path);
+            if(!cloud.ready())throw Error('Connessione non pronta.');
+            const result=mutate(current.data);
+            if(result===null)return current;
+            if(current.revision!==expected)throw new WorldRevisionConflict();
+            const data=normalize(result);
+            const next={revision:current.revision+1,data};
+            const changes={[path]:path===PRESSURE_PATH?{revision:next.revision,data:pressureForStorage(data)}:next};
+            if(path===PRESSURE_PATH){
+                if(shared!==undefined){
+                    if(shared!==null&&!data.current)throw Error('Seleziona prima la località corrente.');
+                    changes[PLACE_PATH]=shared;
+                    if(shared!==null)changes[path].sharingRevision=next.revision;
+                }else if(current.data.current!==data.current){
+                    changes[PLACE_PATH]=null;
                 }
-            },{applyLocally:false});
-            if (failure) throw failure;
-            if (!result.committed && !duplicate) throw Error('Salvataggio non confermato.');
-            return documentState(result.snapshot.val(),normalize);
+            }
+            await cloud.update(changes);
+            return next;
         },
     };
 }

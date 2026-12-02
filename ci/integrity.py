@@ -97,9 +97,15 @@ def review_new_files():
     require(all(path in calendar_ci or path.startswith(combat_dirs) for path in combat_delta),
             "Consolidated release or unrelated file changed by Combat & Bestiary")
     rules_dirs = ("alpha-050-rules-rc/", "player-050-rules-rc/", "ci/rules/")
+    p0_files = {"ci/offline_audit.py", "MISSION-008.1-REPORT.md", "MISSION-008.1-CONTINUATION.md",
+                "MISSION-008.1-P0-DESIGN.md", "MISSION-008.1-P0-SECURITY-RULES.md",
+                "MISSION-008.1-P0-IMPLEMENTATION.md", "MISSION-008.1-TOOLCHAIN-PLAN.md"}
     rules_delta = set(git("diff", "--name-only", approved_combat).decode().splitlines())
-    require(all(path in calendar_ci | lab_dependencies or path.startswith(rules_dirs) for path in rules_delta),
+    require(all(path in calendar_ci | lab_dependencies | p0_files or path.startswith(rules_dirs) for path in rules_delta),
             "Consolidated release or unrelated file changed by Rules & DM Screen")
+    private_assets = {"rules-data.mjs", "defects-data.mjs", "prices-data.mjs", "FONTI-REGOLE.md"}
+    for path in (ROOT / 'alpha-050-rules-rc').rglob('*'):
+        require(path.name not in private_assets, f"Static P0 content remains: {path.name}")
     added = set(git("diff", "--name-only", "--diff-filter=A", base).decode().splitlines())
     added.update(git("ls-files", "--others", "--exclude-standard").decode().splitlines())
     sensitive = re.compile(
