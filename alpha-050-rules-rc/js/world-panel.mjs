@@ -227,23 +227,36 @@ export function createWorld({realm,canWrite,isSession}) {
         for(const [id,value] of entries(item.circles)){
             index++;
             const load=input('number',value.load,{min:0,max:value.capacity,step:1,required:true});
+            const state=value.failed?'failed':value.load===value.capacity?'saturated':'active';
+            const label={failed:'Ceduto',saturated:'Saturo',active:'Attivo'}[state];
+            const section=node('article',undefined,'world-circle');
+            section.dataset.state=state;
+            section.classList.toggle('is-compromised',value.compromised);
+            const statuses=node('div',undefined,'world-circle-statuses');
+            statuses.append(node('span',label,'world-circle-status'));
+            if(value.compromised)statuses.append(node('span','Compromesso','world-circle-status world-circle-warning'));
+
             const display=node('div',undefined,'world-ring');
             display.style.setProperty('--circle-load',`${value.load/value.capacity*100}%`);
-            display.classList.toggle('is-failed',value.failed);
-            display.append(node('strong',value.load),node('small','/ '+value.capacity));
-            const section=panel('Cerchio '+index,display,node('p',value.failed?'Ceduto': value.load===value.capacity?'Saturo':'Attivo'),
-                node('small','Capacità residua '+(value.capacity-value.load)),
-                ...(value.compromised?[node('small','Compromesso')]:[]));
-            const actions=node('details');
+            const scale=node('span',undefined,'world-circle-scale');
+            scale.append(node('strong',value.load),node('span',' / '+value.capacity));
+            display.append(scale,node('small','Carico confinato'));
+            const remaining=node('p','Capacità residua ','world-circle-remaining');
+            remaining.append(node('strong',value.capacity-value.load));
+            const actions=node('details',undefined,'world-circle-actions');
             actions.append(node('summary','Gestisci Cerchio'),actionForm([field('Carico confinato',load)],
                 'Aggiorna Carico',()=>change('load',choice.value,{circleId:id,amount:amount(load)}),locked||value.failed),
                 control(value.failed?'Ripristina Cerchio':'Conferma cedimento',()=>{
                     if(confirm(value.failed?'Ripristinare il Cerchio?':'Confermare il cedimento e riversare il Carico confinato?'))
                         void change(value.failed?'restore':'fail',choice.value,{circleId:id});
                 },locked));
-            section.classList.add('world-circle');section.append(actions);circles.append(section);
+            section.append(node('h4','Cerchio '+index),statuses,display,remaining,actions);
+            circles.append(section);
         }
-        local.append(circles,node('p','La saturazione non comporta automaticamente il cedimento.','muted'));
+        const circleSection=node('section',undefined,'world-circle-section');
+        circleSection.append(node('h3','Cerchi Abiurativi'),circles,
+            node('p','La saturazione non comporta automaticamente il cedimento.','muted'));
+        local.append(circleSection);
         const capacity=input('number','',{min:1,step:1,required:true});
         manualPanel.append(actionForm([field('Capacità massima nuovo Cerchio',capacity)],'Aggiungi Cerchio',
             ()=>change('circle',choice.value,{amount:amount(capacity)}),locked));

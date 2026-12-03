@@ -47,7 +47,12 @@ const records={
          other:{name:'Servizio sintetico',category:'Prestazioni',detail:'Prezzo da concordare'}},
     [base+'/market']:{revision:1,data:{entries:{}}},
     [base+'/pressure']:{revision:1,data:{current:'one',places:{
-         one:{label:'Località Alfa',pressure:8,note:'',circles:{a:{capacity:31,load:7,failed:false}}},
+         one:{label:'Località Alfa',pressure:8,note:'',circles:{
+             a:{capacity:31,load:7,failed:false},
+             b:{capacity:18,load:18,failed:false},
+             c:{capacity:27,load:16,failed:false,compromised:true},
+             d:{capacity:22,load:0,failed:true},
+         }},
          two:{label:'Località Beta',pressure:13,note:''},
     }}},
 };
@@ -129,9 +134,55 @@ def run(args):
         button(dm, 'Chiudi DM Screen').click()
         print('PASS | Apertura autorizzata, tre livelli e layout del compendio')
 
-        button(master, 'Pressione').click()
+        nav = master.locator('#bottom-nav')
+        expect(button(nav, 'Pressione')).to_have_count(1)
+        expect(button(nav, 'Cerchi')).to_have_count(0)
+        master.locator('#search').fill('Cerchi')
+        search_results = master.locator('#search-results')
+        expect(search_results.get_by_role('button')).to_have_count(1)
+        search_results.get_by_role('button', name='Pressione').click()
+        expect(button(nav, 'Pressione')).to_have_attribute('aria-current', 'page')
         registry = master.locator('#world-pressure')
         expect(registry.locator('.world-pressure-value')).to_have_text('8 / 100')
+        master.evaluate("""() => {
+            const link = document.createElement('button');
+            link.dataset.open = 'circles';
+            document.getElementById('page').append(link);
+            link.click();
+        }""")
+        expect(button(nav, 'Pressione')).to_have_attribute('aria-current', 'page')
+        circles = registry.locator('.world-circle-section')
+        expect(circles.get_by_role('heading', name='Cerchi Abiurativi')).to_be_visible()
+        cards = circles.locator('.world-circle')
+        expect(cards).to_have_count(4)
+        for card, state, statuses in zip(
+            cards.all(), ('active', 'saturated', 'active', 'failed'),
+            (['Attivo'], ['Saturo'], ['Attivo', 'Compromesso'], ['Ceduto']), strict=True,
+        ):
+            expect(card).to_have_attribute('data-state', state)
+            expect(card.locator('.world-circle-status')).to_have_text(statuses)
+        compromised = cards.nth(2)
+        expect(compromised).to_have_class('world-circle is-compromised')
+        summary = compromised.locator('summary')
+        summary.focus()
+        summary.press('Enter')
+        expect(compromised.get_by_role('button', name='Aggiorna Carico')).to_be_enabled()
+        expect(compromised.get_by_role('button', name='Conferma cedimento')).to_be_enabled()
+        summary.press('Enter')
+        failed = cards.nth(3)
+        failed.locator('summary').click()
+        expect(failed.get_by_role('button', name='Aggiorna Carico')).to_be_disabled()
+        expect(failed.get_by_role('button', name='Ripristina Cerchio')).to_be_enabled()
+        failed.locator('summary').click()
+        for device, viewport in (
+            ('desktop', {'width': 1440, 'height': 1080}),
+            ('mobile', {'width': 390, 'height': 844}),
+        ):
+            master.set_viewport_size(viewport)
+            assert circles.evaluate('el => el.scrollWidth <= el.clientWidth')
+            # Keep the fixed navigation from covering a card in the tall section capture.
+            circles.screenshot(path=args.screens / f'm0082-cerchi-{device}.png', animations='disabled',
+                               style='#bottom-nav{visibility:hidden}')
         button(registry, 'Condividi il nome effettivo').click()
         expect(master.locator('html')).to_have_attribute('data-shared', 'Località Alfa')
         expect(button(registry, 'Ritira la condivisione')).to_be_enabled()
@@ -146,7 +197,7 @@ def run(args):
         button(registry, 'Imposta come località corrente').click()
         expect(master.locator('html')).to_have_attribute('data-shared', '')
         master.screenshot(path=args.screens / 'p0-pressure-mobile.png', animations='disabled')
-        print('PASS | Pubblicazione, modifica, ritiro e cambio di località dal Master')
+        print('PASS | Pressione unificata, quattro stati Cerchi e gestione, condivisione e cambio di località')
 
         button(master, 'Prezzi').click()
         market = master.locator('#world-market')
