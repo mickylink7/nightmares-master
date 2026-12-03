@@ -61,15 +61,17 @@ def review_new_files():
     git("merge-base", "--is-ancestor", base, "HEAD")
     git("diff", "--check", base)
     require(not git("diff", "--name-only", "--diff-filter=DMRT", base).strip(), "Protected baseline file modified")
+    approved_travel_ui = "d92f46f2644d9dcc016a457966c96e0e42535aa6"
+    git("merge-base", "--is-ancestor", approved_travel_ui, "HEAD")
     lab_dependencies = {"ci/firebase/package.json", "ci/firebase/package-lock.json"}
     adoption = "2017d650b2ed5cb69fcbaa6b4a4fb0d408b663de"
     git("merge-base", "--is-ancestor", adoption, "HEAD")
-    changed = set(git("diff", "--name-only", "--diff-filter=CDMRTUXB", adoption).decode().splitlines())
+    changed = set(git("diff", "--name-only", "--diff-filter=CDMRTUXB", adoption, approved_travel_ui).decode().splitlines())
     require(changed <= lab_dependencies | {".github/workflows/nightmares-ci.yml", "ci/integrity.py", "ci/run.py", "ci/suites.json"},
             "File outside the permitted CI extension modified")
     qualified = "e53c043e530101bf471bc0b06d4eafbf18dc746b"
     git("merge-base", "--is-ancestor", qualified, "HEAD")
-    ux_changes = set(git("diff", "--name-only", "--diff-filter=CDMRTUXB", qualified).decode().splitlines())
+    ux_changes = set(git("diff", "--name-only", "--diff-filter=CDMRTUXB", qualified, approved_travel_ui).decode().splitlines())
     require(ux_changes <= lab_dependencies | {"ci/integrity.py", "ci/run.py", "ci/suites.json", "ci/b06d3/test_player.py",
                           "ci/b06d3/test_auth.py", "alpha-020-b06d3-rc/README.md",
                           "player-200-b06d3-rc/index.html", "player-200-b06d3-rc/campaign.mjs", "player-200-b06d3-rc/sw.js"},
@@ -100,9 +102,18 @@ def review_new_files():
     p0_files = {"ci/offline_audit.py", "ci/b06d3/test_auth.py", "MISSION-008.1-REPORT.md", "MISSION-008.1-CONTINUATION.md",
                 "MISSION-008.1-P0-DESIGN.md", "MISSION-008.1-P0-SECURITY-RULES.md",
                 "MISSION-008.1-P0-IMPLEMENTATION.md", "MISSION-008.1-TOOLCHAIN-PLAN.md"}
-    rules_delta = set(git("diff", "--name-only", approved_combat).decode().splitlines())
+    rules_delta = set(git("diff", "--name-only", approved_combat, approved_travel_ui).decode().splitlines())
     require(all(path in calendar_ci | lab_dependencies | p0_files or path.startswith(rules_dirs) for path in rules_delta),
             "Consolidated release or unrelated file changed by Rules & DM Screen")
+    release_files = {
+        "ci/integrity.py", "ci/run.py", "ci/suites.json", "docs/CI.md",
+        "ci/rules/test_travel_ui.py", "ci/rules/test_travel_pwa_release.py", "ci/rules/package_travel_release.py",
+        "alpha-050-rules-rc/README.md", "alpha-050-rules-rc/index.html",
+        "alpha-050-rules-rc/manifest.webmanifest", "alpha-050-rules-rc/sw.js",
+        "player-050-rules-rc/index.html", "player-050-rules-rc/manifest.webmanifest", "player-050-rules-rc/sw.js",
+    }
+    release_delta = set(git("diff", "--name-only", approved_travel_ui).decode().splitlines())
+    require(release_delta <= release_files, "File outside the 0.6.0 qualification and release scope modified")
     private_assets = {"rules-data.mjs", "defects-data.mjs", "prices-data.mjs", "FONTI-REGOLE.md"}
     for path in (ROOT / 'alpha-050-rules-rc').rglob('*'):
         require(path.name not in private_assets, f"Static P0 content remains: {path.name}")
@@ -125,7 +136,7 @@ def review_new_files():
                   for folder in ("alpha-050-rules-rc", "player-050-rules-rc")
                   for path, digest in tuple(icons.items()) if path.startswith("player-200-b06d3-rc/")})
     from common import hash_bytes
-    for filename in sorted(added | changed):
+    for filename in sorted(added | changed | release_delta):
         path = PurePosixPath(filename)
         require(not set(path.parts) & {"node_modules", "__pycache__", ".cache", ".firebase"}, f"Unexpected build output: {filename}")
         require(path.suffix not in {".zip", ".log", ".tap", ".jar", ".bak"}, f"Unexpected artifact: {filename}")

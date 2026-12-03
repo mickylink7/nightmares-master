@@ -1,6 +1,16 @@
 # Continuous Integration di Nightmares Companion
 
-Il workflow `Nightmares CI` esegue sei job indipendenti su runner GitHub-hosted standard `ubuntu-22.04`. Il job `Quality Gate` verifica le sei conclusioni e i conteggi prodotti dagli script. La matrice 06D2 richiede 280 PASS. I controlli di integrità e audit sono separati dal conteggio funzionale.
+Il workflow `Nightmares CI` esegue sei job indipendenti su runner GitHub-hosted standard `ubuntu-22.04`. Il job `Quality Gate` verifica le sei conclusioni e i conteggi prodotti dagli script. La matrice 0.6.0 RC richiede 414 verifiche superate.
+
+| Job | Regressioni consolidate | Travel | Totale |
+|---|---:|---:|---:|
+| JavaScript | 199 | 11 test del motore | 210 |
+| Python | 12 | | 12 |
+| Firebase Emulator | 100 | | 100 |
+| Playwright | 89 | 3 scenari UI | 92 |
+| Totale | 400 | 14 | 414 |
+
+Gli scenari desktop, mobile e offline coprono FAC-01–FAC-16. Il runner verifica tutti i criteri e conta le tre esecuzioni. Il Gate richiede conteggi e risultati validi da entrambe le suite Travel. I controlli di integrità e audit sono separati dal conteggio funzionale.
 
 ## Riproduzione locale
 

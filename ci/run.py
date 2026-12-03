@@ -83,10 +83,14 @@ def javascript(logs):
     world_log = logs / "javascript-world.tap"
     capture([node, "--import", NETWORK_GUARD.as_uri(), "--test", "--test-reporter=tap",
              CI / "rules/test-domain.mjs"], world_log)
+    travel_log = logs / "javascript-travel.tap"
+    capture([node, "--import", NETWORK_GUARD.as_uri(), "--test", "--test-reporter=tap",
+             CI / "rules/test-travel.mjs"], travel_log)
     return {"javascript": tap(log, SUITES["expected"]["javascript"]),
             "javascript_calendar": tap(calendar_log, SUITES["expected"]["javascript_calendar"]),
             "javascript_combat": tap(combat_log, SUITES["expected"]["javascript_combat"]),
-            "javascript_world": tap(world_log, SUITES["expected"]["javascript_world"])}, {"node": node_version}
+            "javascript_world": tap(world_log, SUITES["expected"]["javascript_world"]),
+            "travel_engine": tap(travel_log, SUITES["expected"]["travel_engine"])}, {"node": node_version}
 
 
 def python_rules(logs):
@@ -213,6 +217,17 @@ def firebase(logs, lab=None, chrome=None):
     }
 
 
+def travel_ui_checks(log):
+    lines = log.read_text(encoding="utf-8").splitlines()
+    scenarios = [line for line in lines if line.startswith("PASS | ")]
+    require(scenarios == ["PASS | desktop", "PASS | mobile", "PASS | offline"],
+            "Incomplete Travel UI scenario report")
+    criteria = json.loads(lines[-1]) if lines else {}
+    require(criteria == {f"FAC-{index:02}": "PASS" for index in range(1, 17)},
+            "Incomplete Travel UI functional acceptance")
+    return len(scenarios), criteria
+
+
 def browser(logs, executable):
     from playwright.sync_api import sync_playwright
 
@@ -272,7 +287,11 @@ def browser(logs, executable):
     world_log = logs / "playwright-world.log"
     capture([sys.executable, "-B", CI / "rules/test_browser.py", "--chrome", chrome,
              "--screens", logs / "screens"], world_log, env=env)
-    return {"browser_packaged": 9, "browser_extended": extended["PASS"], "browser_migration": 1,
+    travel_log = logs / "playwright-travel.log"
+    capture([sys.executable, "-B", CI / "rules/test_travel_ui.py", "--chrome", chrome,
+             "--screens", logs / "screens" / "travel"], travel_log, env=env)
+    travel_scenarios, travel_criteria = travel_ui_checks(travel_log)
+    counts = {"browser_packaged": 9, "browser_extended": extended["PASS"], "browser_migration": 1,
             **player_checks(player_log, "browser_b06d3"), **player_checks(ux_log, "browser_ux_0052"),
             **player_checks(mail_log, "browser_ux_009"), **player_checks(calendar_log, "browser_calendar"),
             **player_checks(wheel_log, "browser_calendar_wheel"),
@@ -280,7 +299,8 @@ def browser(logs, executable):
             **player_checks(combat_log, "browser_combat"),
             **player_checks(ergonomics_log, "browser_combat_ergonomics"),
             **player_checks(invitation_log, "browser_combat_invitation"),
-            **player_checks(world_log, "browser_world")}, {"playwright": actual}
+            **player_checks(world_log, "browser_world"), "travel_ui": travel_scenarios}
+    return counts, {"playwright": actual, "travel_acceptance": travel_criteria}
 
 
 def gate(logs):

@@ -309,7 +309,15 @@ def main():
     args.screens.mkdir(parents=True, exist_ok=True)
     with serve() as base, sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=args.chrome, chromium_sandbox=True)
-        passed = desktop(browser, base, args.screens) | mobile(browser, base, args.screens) | offline(browser, base)
+        passed = set()
+        scenarios = {
+            'desktop': lambda: desktop(browser, base, args.screens),
+            'mobile': lambda: mobile(browser, base, args.screens),
+            'offline': lambda: offline(browser, base),
+        }
+        for name, run in scenarios.items():
+            passed.update(run())
+            print(f'PASS | {name}')
         browser.close()
     assert passed == set(range(1, 17))
     print(json.dumps({f'FAC-{number:02}': 'PASS' for number in sorted(passed)}))
