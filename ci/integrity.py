@@ -123,8 +123,21 @@ def review_new_files():
         "ci/integrity.py", "ci/run.py", "ci/suites.json", "ci/rules/test-utility.mjs", "ci/rules/test_utility_ui.py",
     }
     untracked = set(git("ls-files", "--others", "--exclude-standard").decode().splitlines())
-    utility_delta = set(git("diff", "--name-only", approved_release).decode().splitlines()) | untracked
+    approved_utility = "dac1e4557177d2745139678d013f966cb9f924c2"
+    git("merge-base", "--is-ancestor", approved_utility, "HEAD")
+    utility_delta = set(git("diff", "--name-only", approved_release, approved_utility).decode().splitlines())
     require(utility_delta <= utility_files, "File outside the M010.1 Utility scope modified")
+    npc_files = {
+        "alpha-050-rules-rc/js/app.js", "alpha-050-rules-rc/js/name-data.mjs",
+        "alpha-050-rules-rc/js/name-generator.mjs", "alpha-050-rules-rc/js/utility-panel.mjs",
+        "alpha-050-rules-rc/js/npc-domain.mjs", "alpha-050-rules-rc/js/npc-backup.mjs",
+        "alpha-050-rules-rc/js/npc-store.mjs", "alpha-050-rules-rc/js/npc-panel.mjs",
+        "alpha-050-rules-rc/rules.css", "alpha-050-rules-rc/sw.js", "ci/integrity.py", "ci/run.py", "ci/suites.json",
+        "ci/rules/p0_rules.py", "ci/rules/NPC-SCHEMA.md", "ci/rules/test-npcs.mjs", "ci/rules/test-npc-rules.mjs", "ci/rules/test_npc_ui.py",
+        "ci/rules/test-utility.mjs", "ci/rules/test_utility_ui.py",
+    }
+    npc_delta = set(git("diff", "--name-only", approved_utility).decode().splitlines()) | untracked
+    require(npc_delta <= npc_files, "File outside the M010.2 NPC scope modified")
     private_assets = {"rules-data.mjs", "defects-data.mjs", "prices-data.mjs", "FONTI-REGOLE.md"}
     for path in (ROOT / 'alpha-050-rules-rc').rglob('*'):
         require(path.name not in private_assets, f"Static P0 content remains: {path.name}")
@@ -147,7 +160,7 @@ def review_new_files():
                   for folder in ("alpha-050-rules-rc", "player-050-rules-rc")
                   for path, digest in tuple(icons.items()) if path.startswith("player-200-b06d3-rc/")})
     from common import hash_bytes
-    for filename in sorted(added | changed | release_delta | utility_delta):
+    for filename in sorted(added | changed | release_delta | utility_delta | npc_delta):
         path = PurePosixPath(filename)
         require(not set(path.parts) & {"node_modules", "__pycache__", ".cache", ".firebase"}, f"Unexpected build output: {filename}")
         require(path.suffix not in {".zip", ".log", ".tap", ".jar", ".bak"}, f"Unexpected artifact: {filename}")

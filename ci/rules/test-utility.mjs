@@ -11,8 +11,7 @@ for (const race of races) {
         const namePools = new Set();
         for (const sex of sexes) {
             for (const age of ages) {
-                const expected = new Set(nameData[race].stems[sex].flatMap(stem =>
-                    nameData[race].endings[age].map(ending => stem + ending)));
+                const expected = new Set(nameData[race].given[sex][age]);
                 assert.ok(expected.size >= 5);
                 for (const givenName of expected) {
                     assert.ok(!namePools.has(givenName), `Shared name pool entry: ${givenName}`);

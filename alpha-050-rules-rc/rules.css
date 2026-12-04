@@ -404,3 +404,44 @@
 @media (max-width: 480px) {
     .utility-menu .utility-grid, .utility-modifiers { grid-template-columns: minmax(0, 1fr); }
 }
+.utility-name-actions { display: flex; flex: none; flex-wrap: wrap; gap: 6px; }
+.utility-name-actions button:disabled { opacity: .55; cursor: default; }
+.npc-body { display: grid; gap: 12px; }
+.npc-body h2, .npc-body p { margin: 0; overflow-wrap: anywhere; }
+.npc-body .npc-new { justify-self: start; }
+.npc-results { display: grid; gap: 6px; list-style: none; padding: 0; margin: 0; }
+.npc-results li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+    border-block-start: 1px solid var(--line);
+    padding-block: 5px;
+    overflow-wrap: anywhere;
+}
+.npc-results li button { text-align: start; white-space: normal; overflow-wrap: anywhere; }
+.npc-backup, .npc-confirm { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.npc-backup summary { cursor: pointer; min-height: 44px; align-content: center; }
+.npc-backup label { display: block; margin-block: 12px 4px; }
+.npc-backup p, .npc-confirm p { margin-block: 5px 8px; }
+.npc-backup input[type=file] { max-width: 100%; min-height: 44px; padding: 8px 0; color: var(--text); }
+.npc-backup summary:focus-visible, .npc-panel textarea:focus-visible { outline: 2px solid var(--accent); }
+.npc-panel .utility-field textarea {
+    box-sizing: border-box;
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+    padding: 8px 11px;
+    font: inherit;
+    resize: vertical;
+}
+.npc-notes { grid-column: 1 / -1; }
+.npc-compare { white-space: pre-wrap; border-inline-start: 2px solid var(--accent); padding-inline-start: 10px; }
+.npc-compare-label { font-weight: 650; }
+@media (max-width: 480px) {
+    .npc-results li, .npc-panel .utility-grid { grid-template-columns: minmax(0, 1fr); }
+    .utility-names li { flex-wrap: wrap; }
+    .utility-name-actions { margin-inline-start: auto; }
+}

@@ -1,6 +1,6 @@
 const scope=self.registration.scope;
 const prefix='twotn-master-rules:'+scope+':';
-const version=prefix+'p0-2-utility-m010-1';
+const version=prefix+'p0-2-npc-m010-2';
 const index=new URL('index.html',scope).href;
 const assets=new Set([
     'index.html','ux.css','rules.css','manifest.webmanifest','icon-192.png','icon-512.png',
@@ -8,6 +8,7 @@ const assets=new Set([
     'js/prices-panel.mjs','js/world-domain.mjs',
     'js/travel-panel.mjs','js/travel-data.mjs','js/travel-domain.mjs',
     'js/utility-panel.mjs','js/name-data.mjs','js/name-generator.mjs','js/trauma-calculator.mjs',
+    'js/npc-panel.mjs','js/npc-domain.mjs','js/npc-backup.mjs','js/npc-store.mjs',
 ].map(path=>new URL(path,scope).href));
 self.addEventListener('install',event=>event.waitUntil((async()=>{
     const cache=await caches.open(version);

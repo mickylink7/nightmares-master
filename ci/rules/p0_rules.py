@@ -143,10 +143,55 @@ def compose(legacy):
     return candidate
 
 
+def extend_npc_policy(p0):
+    """Add only the NPC registry to a previously composed P0 ruleset."""
+    candidate = copy.deepcopy(p0)
+    root = candidate['rules']
+    content = root['masterContent']['v1']
+    master = content['market']['.read']
+    expected_master = root['campaign']['v1']['.read'] + " && root.child('masterAccess/v1').child(auth.uid).val() === true"
+    if 'npcs' in content or master != expected_master:
+        raise ValueError('Policy P0 di partenza incompatibile con il Registro PNG')
+    nonce = r'newData.isString() && newData.val().matches(/^[0-9a-f]{32}$/)'
+    fresh = "newData.child('mutation/id').val() !== data.child('mutation/id').val()"
+    kind = "newData.child('mutation/kind').val()"
+    envelope = (f"{REVISION} && {fresh} && ({kind} !== 'save' || newData.hasChild('data/entries')) && "
+                f"(data.exists() || {kind} !== 'delete')")
+
+    def npc_text(limit, multiline=False):
+        spaces = ''.join(chr(code) for code in (32, 160, 5760, *range(8192, 8203), 8239, 8287, 12288, 65279))
+        line = (r" && !newData.val().contains('\n') && !newData.val().contains('\r') && !newData.val().contains('\t')"
+                f" && !newData.val().matches(/^[{spaces}]*$/)")
+        return constraint(f'newData.getPriority() === null && {string(limit)}' + ('' if multiline else line))
+
+    same_slot = "newData.child('id').val().beginsWith($slot + '-')"
+    stable = ("(!data.exists() || newData.child('id').val() === data.child('id').val() || "
+              "newData.parent().parent().parent().child('mutation/kind').val() === 'restore')")
+    row = shape(('name', 'id'), check=f'$slot.matches(/^n[0-3][0-9]{{2}}$/) && {same_slot} && {stable}',
+                id=constraint(r"newData.getPriority() === null && newData.isString() && newData.val().matches(/^n[0-3][0-9]{2}-[0-9a-f]{32}$/)"),
+                name=npc_text(120), race=npc_text(80),
+                sex=constraint("newData.getPriority() === null && " + choices(('Maschile', 'Femminile'))),
+                age=npc_text(64), location=npc_text(120), occupation=npc_text(120), notes=npc_text(700, multiline=True))
+    content['npcs'] = {
+        '.read': master,
+        '.write': f'{master} && newData.exists() && {envelope}',
+        **shape(('revision', 'mutation'), check=envelope,
+                revision=constraint('newData.getPriority() === null && ' + integer(1)),
+                mutation=shape(('id', 'kind'),
+                               id=constraint('newData.getPriority() === null && ' + nonce),
+                               kind=constraint('newData.getPriority() === null && ' + choices(('save', 'delete', 'restore')))),
+                data=shape(('entries',), entries=map_of('$slot', row))),
+    }
+    return candidate
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('legacy', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--npc-register', action='store_true', help='Add the NPC register to the composed P0 rules')
     args = parser.parse_args()
     rules = compose(json.loads(args.legacy.read_text(encoding='utf-8-sig')))
+    if args.npc_register:
+        rules = extend_npc_policy(rules)
     args.output.write_text(json.dumps(rules, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')

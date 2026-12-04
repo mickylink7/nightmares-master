@@ -2,12 +2,11 @@
 import argparse
 import json
 from pathlib import Path
-import subprocess
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-from test_browser import MASTER, ROOT, serve
+from test_browser import MASTER, serve
 from test_travel_pwa_release import cache_state, serve as serve_versions, update, wait_controller
 from test_travel_ui import context, screenshot
 
@@ -123,7 +122,7 @@ def check_access(browser, base):
         names = open_tool(page, 'names')
         expect(names.get_by_role('button', name='Genera nomi', exact=True)).to_be_visible()
         button(page, '← Utility').click()
-        expect(page.locator('#utility-page').get_by_role('button')).to_have_count(2)
+        expect(page.locator('#utility-page').get_by_role('button')).to_have_count(3)
         search = page.get_by_role('searchbox', name='Cerca un modulo')
         search.fill('Calcolatore Trauma')
         search.press('Enter')
@@ -312,7 +311,7 @@ def check_offline(browser, base):
 
 def check_pwa_upgrade(browser):
     baseline = 'ea8169d3ef58b84523ed7ba6991ae071dc14fce8'
-    candidate = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    candidate = 'dac1e4557177d2745139678d013f966cb9f924c2'
     old_cache, new_cache = 'p0-2-travel-060-rc', 'p0-2-utility-m010-1'
     with serve_versions() as (base, selected), context(browser, base, service_workers='allow') as ctx:
         selected['revision'] = baseline

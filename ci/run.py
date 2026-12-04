@@ -89,12 +89,16 @@ def javascript(logs):
     utility_log = logs / "javascript-utility.tap"
     capture([node, "--import", NETWORK_GUARD.as_uri(), "--test", "--test-reporter=tap",
              CI / "rules/test-utility.mjs"], utility_log)
+    npc_log = logs / "javascript-npcs.tap"
+    capture([node, "--import", NETWORK_GUARD.as_uri(), "--test", "--test-reporter=tap",
+             CI / "rules/test-npcs.mjs"], npc_log)
     return {"javascript": tap(log, SUITES["expected"]["javascript"]),
             "javascript_calendar": tap(calendar_log, SUITES["expected"]["javascript_calendar"]),
             "javascript_combat": tap(combat_log, SUITES["expected"]["javascript_combat"]),
             "javascript_world": tap(world_log, SUITES["expected"]["javascript_world"]),
             "travel_engine": tap(travel_log, SUITES["expected"]["travel_engine"]),
-            "utility_engine": tap(utility_log, SUITES["expected"]["utility_engine"])}, {"node": node_version}
+            "utility_engine": tap(utility_log, SUITES["expected"]["utility_engine"]),
+            "npc_domain": tap(npc_log, SUITES["expected"]["npc_domain"])}, {"node": node_version}
 
 
 def python_rules(logs):
@@ -199,6 +203,15 @@ def firebase(logs, lab=None, chrome=None):
         capture([node, executable, "emulators:exec", "--project", FIXTURES["demo_project"], "--only",
                  "database", "--config", work / "firebase.json", "node --test --test-reporter=tap test-world-rules.mjs"],
                 world_log, cwd=work, env=env, timeout=180)
+        npc_log = logs / "firebase-npcs.tap"
+        capture([sys.executable, "-B", CI / "rules/p0_rules.py", work / "world-legacy.rules.json",
+                 work / "npc.rules.json", "--npc-register"], logs / "firebase-npc-projection.log")
+        shutil.copyfile(work / "world.rules.json", logs / "p0-baseline.rules.json")
+        shutil.copyfile(work / "npc.rules.json", logs / "npc-candidate.rules.json")
+        shutil.copyfile(CI / "rules/test-npc-rules.mjs", work / "test-npc-rules.mjs")
+        capture([node, executable, "emulators:exec", "--project", FIXTURES["demo_project"], "--only",
+                 "database", "--config", work / "firebase.json", "node --test --test-reporter=tap test-npc-rules.mjs"],
+                npc_log, cwd=work, env=env, timeout=180)
         auth_log = logs / "firebase-b06d3-auth.log"
         if lab:
             web_sdk = work / "node_modules/firebase"
@@ -215,7 +228,8 @@ def firebase(logs, lab=None, chrome=None):
             **player_checks(auth_log, "firebase_b06d3", "firebase_invite_ack"),
             "firebase_calendar": tap(calendar_log, SUITES["expected"]["firebase_calendar"]),
             "firebase_combat": tap(combat_log, SUITES["expected"]["firebase_combat"]),
-            "firebase_world": tap(world_log, SUITES["expected"]["firebase_world"])}, {
+            "firebase_world": tap(world_log, SUITES["expected"]["firebase_world"]),
+            "firebase_npcs": tap(npc_log, SUITES["expected"]["firebase_npcs"])}, {
         "node": actual_node, "java": java, "emulator": EMULATOR_VERSION, "emulator_sha256": EMULATOR_SHA,
         "npm_lock_sha256": hash_bytes(lock), **package_versions,
     }
@@ -298,6 +312,9 @@ def browser(logs, executable):
     utility_log = logs / "playwright-utility.log"
     capture([sys.executable, "-B", CI / "rules/test_utility_ui.py", "--chrome", chrome,
              "--screens", logs / "screens" / "utility"], utility_log, env=env)
+    npc_log = logs / "playwright-npcs.log"
+    capture([sys.executable, "-B", CI / "rules/test_npc_ui.py", "--chrome", chrome,
+             "--screens", logs / "screens" / "npcs"], npc_log, env=env)
     counts = {"browser_packaged": 9, "browser_extended": extended["PASS"], "browser_migration": 1,
             **player_checks(player_log, "browser_b06d3"), **player_checks(ux_log, "browser_ux_0052"),
             **player_checks(mail_log, "browser_ux_009"), **player_checks(calendar_log, "browser_calendar"),
@@ -307,7 +324,7 @@ def browser(logs, executable):
             **player_checks(ergonomics_log, "browser_combat_ergonomics"),
             **player_checks(invitation_log, "browser_combat_invitation"),
             **player_checks(world_log, "browser_world"), "travel_ui": travel_scenarios,
-            **player_checks(utility_log, "utility_ui")}
+            **player_checks(utility_log, "utility_ui"), **player_checks(npc_log, "npc_ui")}
     return counts, {"playwright": actual, "travel_acceptance": travel_criteria}
 
 

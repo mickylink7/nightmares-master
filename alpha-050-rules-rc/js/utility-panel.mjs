@@ -68,7 +68,7 @@ function status() {
     return element;
 }
 
-function mountNames(root) {
+function mountNames(root, { canRegister, register }) {
     const form = node('form', undefined, 'utility-form');
     const race = select('race', 'Razza', raceOptions);
     const sex = select('sex', 'Sesso', [['random', 'Casuale'], ['male', 'Maschile'], ['female', 'Femminile']]);
@@ -87,6 +87,13 @@ function mountNames(root) {
     results.setAttribute('aria-label', 'Nomi proposti');
     results.hidden = true;
     const feedback = status();
+    const registryNotice = node('p', 'Registra PNG richiede una connessione attiva e l’accesso P0.', 'utility-status');
+    registryNotice.hidden = true;
+    function refreshRegistration() {
+        const enabled = canRegister();
+        registryNotice.hidden = results.hidden || enabled;
+        for (const control of results.querySelectorAll('[data-npc-register]')) control.disabled = !enabled;
+    }
 
     form.addEventListener('submit', event => {
         event.preventDefault();
@@ -94,7 +101,8 @@ function mountNames(root) {
             race: race.control.value, sex: sex.control.value, age: age.control.value,
             includeSurname: surname.control.value === 'included',
         });
-        results.replaceChildren(...proposals.map(({ displayName }) => {
+        results.replaceChildren(...proposals.map(proposal => {
+            const { displayName } = proposal;
             const row = node('li');
             const copy = button('Copia');
             copy.setAttribute('aria-label', 'Copia ' + displayName);
@@ -108,10 +116,20 @@ function mountNames(root) {
                 }
                 if (copy.isConnected) feedback.textContent = message;
             });
-            row.append(node('span', displayName), copy);
+            const save = button('Registra PNG');
+            save.dataset.npcRegister = '';
+            save.setAttribute('aria-label', 'Registra PNG ' + displayName);
+            save.addEventListener('click', () => {
+                if (canRegister()) register(proposal);
+                else refreshRegistration();
+            });
+            const actions = node('div', undefined, 'utility-name-actions');
+            actions.append(copy, save);
+            row.append(node('span', displayName), actions);
             return row;
         }));
         results.hidden = false;
+        refreshRegistration();
         generate.textContent = 'Rigenera nomi';
         feedback.textContent = 'Cinque proposte disponibili.';
     });
@@ -119,12 +137,14 @@ function mountNames(root) {
         form.reset();
         results.replaceChildren();
         results.hidden = true;
+        refreshRegistration();
         generate.textContent = 'Genera nomi';
         feedback.textContent = '';
         race.control.focus();
     });
     form.append(fields, actions);
-    root.append(form, results, feedback);
+    root.append(form, results, registryNotice, feedback);
+    return refreshRegistration;
 }
 
 function numericField(key) {
@@ -251,9 +271,9 @@ function mountTrauma(root) {
     refresh();
 }
 
-export function mountUtilityTool(root, tool, title) {
+export function mountUtilityTool(root, tool, title, integration) {
     root.classList.add('panel', 'utility-tool');
     root.append(node('h1', title));
-    if (tool === 'names') mountNames(root);
-    else mountTrauma(root);
+    if (tool === 'names') return mountNames(root, integration);
+    mountTrauma(root);
 }

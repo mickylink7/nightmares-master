@@ -11,15 +11,12 @@ export function generateNames(filters, random = Math.random) {
         throw new RangeError('Seleziona filtri validi per generare i nomi.');
     }
 
-    const { stems, endings, surnames } = nameData[race];
+    const { given, surnames } = nameData[race];
     const candidates = new Map();
     for (const selectedSex of sex === 'random' ? sexes : [sex]) {
         for (const selectedAge of age === 'random' ? ages : [age]) {
-            for (const stem of stems[selectedSex]) {
-                for (const ending of endings[selectedAge]) {
-                    const givenName = stem + ending;
-                    candidates.set(givenName, { givenName, race, sex: selectedSex, age: selectedAge });
-                }
+            for (const givenName of given[selectedSex][selectedAge]) {
+                candidates.set(givenName, { givenName, race, sex: selectedSex, age: selectedAge });
             }
         }
     }
