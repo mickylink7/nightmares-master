@@ -136,8 +136,19 @@ def review_new_files():
         "ci/rules/p0_rules.py", "ci/rules/NPC-SCHEMA.md", "ci/rules/test-npcs.mjs", "ci/rules/test-npc-rules.mjs", "ci/rules/test_npc_ui.py",
         "ci/rules/test-utility.mjs", "ci/rules/test_utility_ui.py",
     }
-    npc_delta = set(git("diff", "--name-only", approved_utility).decode().splitlines()) | untracked
+    approved_npcs = "f53ef525a65986a6c2e4eee846a8c1f7e641aec2"
+    git("merge-base", "--is-ancestor", approved_npcs, "HEAD")
+    npc_delta = set(git("diff", "--name-only", approved_utility, approved_npcs).decode().splitlines())
     require(npc_delta <= npc_files, "File outside the M010.2 NPC scope modified")
+    release_070_files = {
+        "alpha-050-rules-rc/README.md", "alpha-050-rules-rc/index.html",
+        "alpha-050-rules-rc/manifest.webmanifest", "alpha-050-rules-rc/sw.js",
+        "player-050-rules-rc/index.html", "player-050-rules-rc/manifest.webmanifest", "player-050-rules-rc/sw.js",
+        "ci/integrity.py", "ci/rules/test_npc_ui.py", "ci/rules/test_release_070.py",
+        "ci/rules/package_release_070.py", "docs/RELEASE-0.7.0-STATUS.md",
+    }
+    delta_070 = set(git("diff", "--name-only", approved_npcs).decode().splitlines()) | untracked
+    require(delta_070 <= release_070_files, "File outside the M010.3 release scope modified")
     private_assets = {"rules-data.mjs", "defects-data.mjs", "prices-data.mjs", "FONTI-REGOLE.md"}
     for path in (ROOT / 'alpha-050-rules-rc').rglob('*'):
         require(path.name not in private_assets, f"Static P0 content remains: {path.name}")
@@ -160,7 +171,7 @@ def review_new_files():
                   for folder in ("alpha-050-rules-rc", "player-050-rules-rc")
                   for path, digest in tuple(icons.items()) if path.startswith("player-200-b06d3-rc/")})
     from common import hash_bytes
-    for filename in sorted(added | changed | release_delta | utility_delta | npc_delta):
+    for filename in sorted(added | changed | release_delta | utility_delta | npc_delta | delta_070):
         path = PurePosixPath(filename)
         require(not set(path.parts) & {"node_modules", "__pycache__", ".cache", ".firebase"}, f"Unexpected build output: {filename}")
         require(path.suffix not in {".zip", ".log", ".tap", ".jar", ".bak"}, f"Unexpected artifact: {filename}")
