@@ -141,6 +141,7 @@ def review_new_files():
     npc_delta = set(git("diff", "--name-only", approved_utility, approved_npcs).decode().splitlines())
     require(npc_delta <= npc_files, "File outside the M010.2 NPC scope modified")
     release_070_files = {
+        ".github/workflows/nightmares-ci.yml",
         "alpha-050-rules-rc/README.md", "alpha-050-rules-rc/index.html",
         "alpha-050-rules-rc/manifest.webmanifest", "alpha-050-rules-rc/sw.js",
         "player-050-rules-rc/index.html", "player-050-rules-rc/manifest.webmanifest", "player-050-rules-rc/sw.js",
