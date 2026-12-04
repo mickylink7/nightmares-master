@@ -17,12 +17,12 @@
     "javascript_calendar": 8, "firebase_calendar": 6, "browser_calendar": 5, "browser_calendar_wheel": 6,
     "browser_calendar_deployment": 4, "javascript_combat": 11, "firebase_combat": 11, "browser_combat": 6, "browser_combat_ergonomics": 4, "browser_combat_invitation": 4,
     "javascript_world": 15, "firebase_world": 6, "browser_world": 5,
-    "travel_engine": 11, "travel_ui": 3
+    "travel_engine": 11, "travel_ui": 3, "utility_engine": 33, "utility_ui": 7
   },
   "required_jobs": {
-    "integrity": [], "javascript": ["javascript", "javascript_calendar", "javascript_combat", "javascript_world", "travel_engine"], "python": ["python"],
+    "integrity": [], "javascript": ["javascript", "javascript_calendar", "javascript_combat", "javascript_world", "travel_engine", "utility_engine"], "python": ["python"],
     "firebase": ["firebase", "firebase_b06d3", "firebase_invite_ack", "firebase_calendar", "firebase_combat", "firebase_world"],
-    "playwright": ["browser_packaged", "browser_extended", "browser_migration", "browser_b06d3", "browser_ux_0052", "browser_ux_009", "browser_calendar", "browser_calendar_wheel", "browser_calendar_deployment", "browser_combat", "browser_combat_ergonomics", "browser_combat_invitation", "browser_world", "travel_ui"],
+    "playwright": ["browser_packaged", "browser_extended", "browser_migration", "browser_b06d3", "browser_ux_0052", "browser_ux_009", "browser_calendar", "browser_calendar_wheel", "browser_calendar_deployment", "browser_combat", "browser_combat_ergonomics", "browser_combat_invitation", "browser_world", "travel_ui", "utility_ui"],
     "audit": []
   }
 }

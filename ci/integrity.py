@@ -112,13 +112,24 @@ def review_new_files():
         "alpha-050-rules-rc/manifest.webmanifest", "alpha-050-rules-rc/sw.js",
         "player-050-rules-rc/index.html", "player-050-rules-rc/manifest.webmanifest", "player-050-rules-rc/sw.js",
     }
-    release_delta = set(git("diff", "--name-only", approved_travel_ui).decode().splitlines())
+    approved_release = "ea8169d3ef58b84523ed7ba6991ae071dc14fce8"
+    git("merge-base", "--is-ancestor", approved_release, "HEAD")
+    release_delta = set(git("diff", "--name-only", approved_travel_ui, approved_release).decode().splitlines())
     require(release_delta <= release_files, "File outside the 0.6.0 qualification and release scope modified")
+    utility_files = {
+        "alpha-050-rules-rc/js/app.js", "alpha-050-rules-rc/js/name-data.mjs",
+        "alpha-050-rules-rc/js/name-generator.mjs", "alpha-050-rules-rc/js/trauma-calculator.mjs",
+        "alpha-050-rules-rc/js/utility-panel.mjs", "alpha-050-rules-rc/rules.css", "alpha-050-rules-rc/sw.js",
+        "ci/integrity.py", "ci/run.py", "ci/suites.json", "ci/rules/test-utility.mjs", "ci/rules/test_utility_ui.py",
+    }
+    untracked = set(git("ls-files", "--others", "--exclude-standard").decode().splitlines())
+    utility_delta = set(git("diff", "--name-only", approved_release).decode().splitlines()) | untracked
+    require(utility_delta <= utility_files, "File outside the M010.1 Utility scope modified")
     private_assets = {"rules-data.mjs", "defects-data.mjs", "prices-data.mjs", "FONTI-REGOLE.md"}
     for path in (ROOT / 'alpha-050-rules-rc').rglob('*'):
         require(path.name not in private_assets, f"Static P0 content remains: {path.name}")
     added = set(git("diff", "--name-only", "--diff-filter=A", base).decode().splitlines())
-    added.update(git("ls-files", "--others", "--exclude-standard").decode().splitlines())
+    added.update(untracked)
     sensitive = re.compile(
         r"AIza[\w-]{35}|github_pat_[\w-]{35,}|gh[pousr]_[A-Za-z0-9]{30,}|"
         r"ya29\.[\w-]{16,}|GOCSPX-[\w-]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|"
@@ -136,7 +147,7 @@ def review_new_files():
                   for folder in ("alpha-050-rules-rc", "player-050-rules-rc")
                   for path, digest in tuple(icons.items()) if path.startswith("player-200-b06d3-rc/")})
     from common import hash_bytes
-    for filename in sorted(added | changed | release_delta):
+    for filename in sorted(added | changed | release_delta | utility_delta):
         path = PurePosixPath(filename)
         require(not set(path.parts) & {"node_modules", "__pycache__", ".cache", ".firebase"}, f"Unexpected build output: {filename}")
         require(path.suffix not in {".zip", ".log", ".tap", ".jar", ".bak"}, f"Unexpected artifact: {filename}")

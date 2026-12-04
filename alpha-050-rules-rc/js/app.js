@@ -28,7 +28,9 @@ const modules = [
  {id:'spells',name:'Incantesimi',icon:'spark',version:'0.5.0',description:'Consultazione degli incantesimi.'},
  {id:'travel',name:'Viaggi e percorsi',icon:'route',version:'0.6.0',description:'Percorsi, distanze e tempi di viaggio.'},
  {id:'prices',name:'Prezzi',icon:'coin',version:'0.5.0',description:'Prezzi SRD, servizi e condizioni di campagna.'},
- {id:'names',name:'Nomi',icon:'pen',version:'0.7.0',description:'Generazione di nomi e cognomi coerenti con il mondo.'},
+ {id:'utility',name:'Utility',icon:'pen',version:'0.7.0',description:'Strumenti per la plancia Master.'},
+ {id:'names',name:'Generatore di nomi',icon:'pen',version:'0.7.0',description:'Cinque nomi su misura per razza, sesso e fascia d’età.'},
+ {id:'trauma',name:'Calcolatore Trauma',icon:'gauge',version:'0.7.0',description:'Soglia di Trauma e CD Tempra per una singola fonte di danno.'},
  {id:'dragons',name:'Draghi',icon:'spark',version:'0.7.0',description:'Strumenti per la creazione di draghi.'},
  {id:'npc',name:'PNG',icon:'user',version:'0.7.0',description:'Registro dei personaggi non giocanti.'},
  {id:'treasure',name:'Tesori',icon:'chest',version:'0.7.0',description:'Generazione dei tesori e gestione delle ricompense.'},
@@ -41,7 +43,8 @@ function icon(name){const el=document.createElement('span');el.className='ico';e
 
 const $=id=>document.getElementById(id);
 const byId=id=>modules.find(m=>m.id===(id==='circles'?'pressure':id));
-const quick=['dm','bestiary','spells','prices','names','dragons','treasure'];
+const quick=['dm','bestiary','spells','prices','utility','dragons','treasure'];
+const utilityTools=['names','trauma'];
 const bottom=['home','session','players','accounts','messages','archive','calendar','places','combat','travel','npc','rituals','pressure'];
 let active='home',authorized=false,service=null,demo=false,signingOut=false;
 const mailboxView={filter:'all',expanded:new Set()};
@@ -68,10 +71,10 @@ const calendarPanel=createCalendarPanel({canWrite:()=>ready&&authorized&&loaded&
 function status(text,state=''){const e=$('connection');e.textContent=text;e.dataset.state=state;}
 function loginStatus(text,error=false){$('login-status').textContent=text;$('login-status').className='status'+(error?' error':'');}
 function buttonFor(m,type){const b=document.createElement('button');b.type='button';b.className=type;b.dataset.open=m.id;b.append(icon(m.icon));if(type==='module'){const copy=document.createElement('span');copy.className='module-copy';const strong=document.createElement('strong');strong.textContent=m.name;const small=document.createElement('small');small.textContent=['combat','bestiary'].includes(m.id)?'Disponibile · 0.4.0':m.id==='calendar'?'Disponibile · 0.3.0':m.id==='travel'?'Disponibile':['dm','places','pressure','prices'].includes(m.id)?'Disponibile · 0.5.0':'Previsto · '+m.version;copy.append(strong,small);const arrow=document.createElement('span');arrow.className='arrow';arrow.textContent='›';b.append(copy,arrow);}else{const t=document.createElement('span');t.textContent=m.name;b.append(t);}return b;}
-function updateNav(){document.querySelectorAll('.quick-nav [data-open],.bottom-nav [data-open]').forEach(b=>{const selected=b.dataset.open===active;b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});}
+function updateNav(){document.querySelectorAll('.quick-nav [data-open],.bottom-nav [data-open]').forEach(b=>{const destination=utilityTools.includes(active)?'utility':active;const selected=b.dataset.open===destination;b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});}
 function initNav(){const q=$('quick-nav'),n=$('bottom-nav');q.replaceChildren(...quick.map(id=>buttonFor(byId(id),'quick')));n.replaceChildren(...bottom.map(id=>buttonFor(byId(id),'nav-item')));}
 function mount(parent,id){const el=make('div');el.id=id;parent.append(el);}
-function render(id){if(!authorized)return;const m=byId(id)||byId('home');const page=$('page');if(m.id==='travel'&&page.querySelector('#travel-panel'))return;active=m.id;page.replaceChildren();page.inert=false;if(!loaded){page.append(make('p','Caricamento archivio…','muted'));if(flash)page.append(make('p',flash,'work-notice'));updateNav();return;}if(m.id==='home'){page.append($('home-template').content.cloneNode(true));$('demo-control').hidden=true;updateHome();}else if(m.id==='session'){sessionPage(page);mount(page,'world-session');}else if(m.id==='players'){playerPage(page);}else if(m.id==='accounts'){accountsPage(page);}else if(m.id==='messages'){messagePage(page);}else if(['combat','bestiary'].includes(m.id)){const panel=make('div');panel.id='combat-module';panel.dataset.view=m.id;page.append(panel);combatPanel.repaint();}else if(m.id==='calendar'){pageHead(page,'Calendario della Ferita','Data della campagna e ricorrenze dei personaggi.');const calendar=make('div');calendar.id='master-calendar';page.append(calendar);}else if(['pressure','places'].includes(m.id)){mount(page,'world-pressure');}else if(m.id==='prices'){mount(page,'world-market');}else if(m.id==='travel'){openTravel(page);}else if(m.id==='archive'){archivePage(page);const calendar=make('div');calendar.id='master-calendar-archive';page.append(calendar);mount(page,'world-backup');}else{const back=document.createElement('button');back.className='back';back.dataset.open='home';back.textContent='← Home';const section=document.createElement('section');section.className='panel placeholder';const tag=document.createElement('span');tag.className='planned';tag.textContent='In roadmap · '+m.version;const h=document.createElement('h2');h.textContent=m.name;const p=document.createElement('p');p.textContent=m.description;const note=document.createElement('p');note.className='muted';note.textContent='Modulo predisposto. Le funzioni operative saranno implementate nella release indicata; nessun dato è stato creato.';section.append(tag,h,p,note);page.append(back,section);}if(m.id==='session'||m.id==='players'||m.id==='accounts'||m.id==='messages'){page.inert=pending||!ready;if(pending||!ready){const note=make('p',pending?'Salvataggio in attesa di conferma…':'Connessione non pronta: modifiche bloccate.','work-notice');page.prepend(note);}}calendarPanel.repaint();world.render();updateNav();window.scrollTo(0,0);}
+function render(id){if(!authorized)return;const m=byId(id)||byId('home');const page=$('page');if(m.id==='travel'&&page.querySelector('#travel-panel'))return;if(m.id===active&&page.querySelector('#utility-page'))return;active=m.id;page.replaceChildren();page.inert=false;if(!loaded){page.append(make('p','Caricamento archivio…','muted'));if(flash)page.append(make('p',flash,'work-notice'));updateNav();return;}if(m.id==='home'){page.append($('home-template').content.cloneNode(true));$('demo-control').hidden=true;updateHome();}else if(m.id==='session'){sessionPage(page);mount(page,'world-session');}else if(m.id==='players'){playerPage(page);}else if(m.id==='accounts'){accountsPage(page);}else if(m.id==='messages'){messagePage(page);}else if(['combat','bestiary'].includes(m.id)){const panel=make('div');panel.id='combat-module';panel.dataset.view=m.id;page.append(panel);combatPanel.repaint();}else if(m.id==='calendar'){pageHead(page,'Calendario della Ferita','Data della campagna e ricorrenze dei personaggi.');const calendar=make('div');calendar.id='master-calendar';page.append(calendar);}else if(['pressure','places'].includes(m.id)){mount(page,'world-pressure');}else if(m.id==='prices'){mount(page,'world-market');}else if(m.id==='travel'){openTravel(page);}else if(m.id==='utility'||utilityTools.includes(m.id)){openUtility(page,m);}else if(m.id==='archive'){archivePage(page);const calendar=make('div');calendar.id='master-calendar-archive';page.append(calendar);mount(page,'world-backup');}else{const back=document.createElement('button');back.className='back';back.dataset.open='home';back.textContent='← Home';const section=document.createElement('section');section.className='panel placeholder';const tag=document.createElement('span');tag.className='planned';tag.textContent='In roadmap · '+m.version;const h=document.createElement('h2');h.textContent=m.name;const p=document.createElement('p');p.textContent=m.description;const note=document.createElement('p');note.className='muted';note.textContent='Modulo predisposto. Le funzioni operative saranno implementate nella release indicata; nessun dato è stato creato.';section.append(tag,h,p,note);page.append(back,section);}if(m.id==='session'||m.id==='players'||m.id==='accounts'||m.id==='messages'){page.inert=pending||!ready;if(pending||!ready){const note=make('p',pending?'Salvataggio in attesa di conferma…':'Connessione non pronta: modifiche bloccate.','work-notice');page.prepend(note);}}calendarPanel.repaint();world.render();updateNav();window.scrollTo(0,0);}
 function openTravel(page){
  const panel=make('section');
  panel.id='travel-panel';
@@ -80,6 +83,39 @@ function openTravel(page){
   if(panel.isConnected)mountTravelPanel(panel,icon('route'));
  }).catch(()=>{
   if(panel.isConnected)panel.append(make('p','Viaggi e percorsi non disponibile. Riapri il modulo dopo aver verificato il caricamento della plancia.','work-notice'));
+ });
+}
+function openUtility(page,module){
+ const section=make('section');
+ section.id='utility-page';
+ if(module.id==='utility'){
+  section.className='panel utility-menu';
+  const choices=make('div',undefined,'utility-grid');
+  for(const id of utilityTools){
+   const tool=byId(id);
+   const button=make('button');
+   button.type='button';
+   button.dataset.open=id;
+   button.append(make('strong',tool.name),make('span',tool.description,'muted'));
+   choices.append(button);
+  }
+  section.append(make('h1',module.name),choices);
+  page.append(section);
+  return;
+ }
+ const back=make('div',undefined,'utility-back');
+ const backButton=make('button','← Utility');
+ backButton.type='button';
+ backButton.dataset.open='utility';
+ back.append(backButton);
+ page.append(back,section);
+ import('./utility-panel.mjs').then(({mountUtilityTool})=>{
+  if(section.isConnected)mountUtilityTool(section,module.id,module.name);
+ }).catch(()=>{
+  if(section.isConnected){
+   section.remove();
+   page.append(make('p','Strumento non disponibile. Riapri Utility dopo aver verificato il caricamento della plancia.','work-notice'));
+  }
  });
 }
 function openModule(id){if(id==='dm'||!authorized||!byId(id))return;clearSearch();dmScreen.close();render(id);}

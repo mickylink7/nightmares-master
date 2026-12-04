@@ -86,11 +86,15 @@ def javascript(logs):
     travel_log = logs / "javascript-travel.tap"
     capture([node, "--import", NETWORK_GUARD.as_uri(), "--test", "--test-reporter=tap",
              CI / "rules/test-travel.mjs"], travel_log)
+    utility_log = logs / "javascript-utility.tap"
+    capture([node, "--import", NETWORK_GUARD.as_uri(), "--test", "--test-reporter=tap",
+             CI / "rules/test-utility.mjs"], utility_log)
     return {"javascript": tap(log, SUITES["expected"]["javascript"]),
             "javascript_calendar": tap(calendar_log, SUITES["expected"]["javascript_calendar"]),
             "javascript_combat": tap(combat_log, SUITES["expected"]["javascript_combat"]),
             "javascript_world": tap(world_log, SUITES["expected"]["javascript_world"]),
-            "travel_engine": tap(travel_log, SUITES["expected"]["travel_engine"])}, {"node": node_version}
+            "travel_engine": tap(travel_log, SUITES["expected"]["travel_engine"]),
+            "utility_engine": tap(utility_log, SUITES["expected"]["utility_engine"])}, {"node": node_version}
 
 
 def python_rules(logs):
@@ -291,6 +295,9 @@ def browser(logs, executable):
     capture([sys.executable, "-B", CI / "rules/test_travel_ui.py", "--chrome", chrome,
              "--screens", logs / "screens" / "travel"], travel_log, env=env)
     travel_scenarios, travel_criteria = travel_ui_checks(travel_log)
+    utility_log = logs / "playwright-utility.log"
+    capture([sys.executable, "-B", CI / "rules/test_utility_ui.py", "--chrome", chrome,
+             "--screens", logs / "screens" / "utility"], utility_log, env=env)
     counts = {"browser_packaged": 9, "browser_extended": extended["PASS"], "browser_migration": 1,
             **player_checks(player_log, "browser_b06d3"), **player_checks(ux_log, "browser_ux_0052"),
             **player_checks(mail_log, "browser_ux_009"), **player_checks(calendar_log, "browser_calendar"),
@@ -299,7 +306,8 @@ def browser(logs, executable):
             **player_checks(combat_log, "browser_combat"),
             **player_checks(ergonomics_log, "browser_combat_ergonomics"),
             **player_checks(invitation_log, "browser_combat_invitation"),
-            **player_checks(world_log, "browser_world"), "travel_ui": travel_scenarios}
+            **player_checks(world_log, "browser_world"), "travel_ui": travel_scenarios,
+            **player_checks(utility_log, "utility_ui")}
     return counts, {"playwright": actual, "travel_acceptance": travel_criteria}
 
 
