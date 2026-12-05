@@ -148,8 +148,18 @@ def review_new_files():
         "ci/integrity.py", "ci/rules/test_npc_ui.py", "ci/rules/test_release_070.py",
         "ci/rules/package_release_070.py", "docs/RELEASE-0.7.0-STATUS.md",
     }
-    delta_070 = set(git("diff", "--name-only", approved_npcs).decode().splitlines()) | untracked
+    approved_070 = "cf3aa3a7508d288e007f4fca4852b70bb6310ab6"
+    git("merge-base", "--is-ancestor", approved_070, "HEAD")
+    delta_070 = set(git("diff", "--name-only", approved_npcs, approved_070).decode().splitlines())
     require(delta_070 <= release_070_files, "File outside the M010.3 release scope modified")
+    ritual_files = {
+        "MISSION-011.1-REPORT.md", "docs/MISSION-011.1-ARCHITECTURE.md",
+        "alpha-050-rules-rc/js/ritual-domain.mjs", "ci/rules/ritual_rules.py",
+        "ci/rules/ritual-fixtures.mjs", "ci/rules/test-rituals.mjs", "ci/rules/test-ritual-rules.mjs",
+        "ci/integrity.py", "ci/run.py", "ci/suites.json",
+    }
+    ritual_delta = set(git("diff", "--name-only", approved_070).decode().splitlines()) | untracked
+    require(ritual_delta <= ritual_files, "File outside the M011.1 qualification scope modified")
     private_assets = {"rules-data.mjs", "defects-data.mjs", "prices-data.mjs", "FONTI-REGOLE.md"}
     for path in (ROOT / 'alpha-050-rules-rc').rglob('*'):
         require(path.name not in private_assets, f"Static P0 content remains: {path.name}")
@@ -172,7 +182,7 @@ def review_new_files():
                   for folder in ("alpha-050-rules-rc", "player-050-rules-rc")
                   for path, digest in tuple(icons.items()) if path.startswith("player-200-b06d3-rc/")})
     from common import hash_bytes
-    for filename in sorted(added | changed | release_delta | utility_delta | npc_delta | delta_070):
+    for filename in sorted(added | changed | release_delta | utility_delta | npc_delta | delta_070 | ritual_delta):
         path = PurePosixPath(filename)
         require(not set(path.parts) & {"node_modules", "__pycache__", ".cache", ".firebase"}, f"Unexpected build output: {filename}")
         require(path.suffix not in {".zip", ".log", ".tap", ".jar", ".bak"}, f"Unexpected artifact: {filename}")

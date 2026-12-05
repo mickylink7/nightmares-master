@@ -92,13 +92,17 @@ def javascript(logs):
     npc_log = logs / "javascript-npcs.tap"
     capture([node, "--import", NETWORK_GUARD.as_uri(), "--test", "--test-reporter=tap",
              CI / "rules/test-npcs.mjs"], npc_log)
+    ritual_log = logs / "javascript-rituals.tap"
+    capture([node, "--import", NETWORK_GUARD.as_uri(), "--test", "--test-reporter=tap",
+             CI / "rules/test-rituals.mjs"], ritual_log)
     return {"javascript": tap(log, SUITES["expected"]["javascript"]),
             "javascript_calendar": tap(calendar_log, SUITES["expected"]["javascript_calendar"]),
             "javascript_combat": tap(combat_log, SUITES["expected"]["javascript_combat"]),
             "javascript_world": tap(world_log, SUITES["expected"]["javascript_world"]),
             "travel_engine": tap(travel_log, SUITES["expected"]["travel_engine"]),
             "utility_engine": tap(utility_log, SUITES["expected"]["utility_engine"]),
-            "npc_domain": tap(npc_log, SUITES["expected"]["npc_domain"])}, {"node": node_version}
+            "npc_domain": tap(npc_log, SUITES["expected"]["npc_domain"]),
+            "ritual_domain": tap(ritual_log, SUITES["expected"]["ritual_domain"])}, {"node": node_version}
 
 
 def python_rules(logs):
@@ -212,6 +216,16 @@ def firebase(logs, lab=None, chrome=None):
         capture([node, executable, "emulators:exec", "--project", FIXTURES["demo_project"], "--only",
                  "database", "--config", work / "firebase.json", "node --test --test-reporter=tap test-npc-rules.mjs"],
                 npc_log, cwd=work, env=env, timeout=180)
+        ritual_log = logs / "firebase-rituals.tap"
+        capture([sys.executable, "-B", CI / "rules/ritual_rules.py", work / "npc.rules.json", work / "ritual.rules.json"],
+                logs / "firebase-ritual-projection.log")
+        for name in ("test-ritual-rules.mjs", "ritual-fixtures.mjs"):
+            shutil.copyfile(CI / "rules" / name, work / name)
+        shutil.copyfile(ROOT / "alpha-050-rules-rc/js/ritual-domain.mjs", work / "ritual-domain.mjs")
+        shutil.copyfile(work / "ritual.rules.json", logs / "ritual-candidate.rules.json")
+        capture([node, executable, "emulators:exec", "--project", FIXTURES["demo_project"], "--only",
+                 "database", "--config", work / "firebase.json", "node --test --test-reporter=tap test-ritual-rules.mjs"],
+                ritual_log, cwd=work, env=env, timeout=180)
         auth_log = logs / "firebase-b06d3-auth.log"
         if lab:
             web_sdk = work / "node_modules/firebase"
@@ -229,7 +243,8 @@ def firebase(logs, lab=None, chrome=None):
             "firebase_calendar": tap(calendar_log, SUITES["expected"]["firebase_calendar"]),
             "firebase_combat": tap(combat_log, SUITES["expected"]["firebase_combat"]),
             "firebase_world": tap(world_log, SUITES["expected"]["firebase_world"]),
-            "firebase_npcs": tap(npc_log, SUITES["expected"]["firebase_npcs"])}, {
+            "firebase_npcs": tap(npc_log, SUITES["expected"]["firebase_npcs"]),
+            "firebase_rituals": tap(ritual_log, SUITES["expected"]["firebase_rituals"])}, {
         "node": actual_node, "java": java, "emulator": EMULATOR_VERSION, "emulator_sha256": EMULATOR_SHA,
         "npm_lock_sha256": hash_bytes(lock), **package_versions,
     }
