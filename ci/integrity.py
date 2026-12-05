@@ -163,8 +163,19 @@ def review_new_files():
     ritual_delta = set(git("diff", "--name-only", approved_070, approved_ritual).decode().splitlines())
     require(ritual_delta <= ritual_files, "File outside the M011.1 qualification scope modified")
     remediation_files = {"ci/firebase/package-lock.json", "ci/integrity.py", "MISSION-011.1-R1-REPORT.md"}
-    remediation_delta = set(git("diff", "--name-only", approved_ritual).decode().splitlines()) | untracked
+    approved_r1 = "99e55208eece164412c23b5d1823254713e88e51"
+    git("merge-base", "--is-ancestor", approved_r1, "HEAD")
+    remediation_delta = set(git("diff", "--name-only", approved_ritual, approved_r1).decode().splitlines())
     require(remediation_delta <= remediation_files, "File outside the M011.1-R1 remediation scope modified")
+    persistence_files = {
+        "ci/integrity.py", "MISSION-011.1-R2-REPORT.md",
+        "docs/MISSION-011.1-R2-PERSISTENCE-INVENTORY.md", "docs/MISSION-011.1-R2-ADR.md",
+        "ci/ritual-persistence/browser-fixture.mjs", "ci/ritual-persistence/copy_rules.py",
+        "ci/ritual-persistence/player-store.mjs", "ci/ritual-persistence/run_lab.py",
+        "ci/ritual-persistence/test_browser.py", "ci/ritual-persistence/test-copy-rules.mjs",
+    }
+    persistence_delta = set(git("diff", "--name-only", approved_r1).decode().splitlines()) | untracked
+    require(persistence_delta <= persistence_files, "File outside the M011.1-R2 laboratory scope modified")
     private_assets = {"rules-data.mjs", "defects-data.mjs", "prices-data.mjs", "FONTI-REGOLE.md"}
     for path in (ROOT / 'alpha-050-rules-rc').rglob('*'):
         require(path.name not in private_assets, f"Static P0 content remains: {path.name}")
@@ -187,7 +198,8 @@ def review_new_files():
                   for folder in ("alpha-050-rules-rc", "player-050-rules-rc")
                   for path, digest in tuple(icons.items()) if path.startswith("player-200-b06d3-rc/")})
     from common import hash_bytes
-    reviewed = added | changed | release_delta | utility_delta | npc_delta | delta_070 | ritual_delta | remediation_delta
+    reviewed = (added | changed | release_delta | utility_delta | npc_delta | delta_070 |
+                ritual_delta | remediation_delta | persistence_delta)
     for filename in sorted(reviewed):
         path = PurePosixPath(filename)
         require(not set(path.parts) & {"node_modules", "__pycache__", ".cache", ".firebase"}, f"Unexpected build output: {filename}")
