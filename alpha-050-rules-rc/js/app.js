@@ -11,7 +11,6 @@ import {previewCalendar} from './calendar-store.js';
 import {createCombatPanel} from './combat-panel.mjs';
 import {previewCombat} from './combat-store.mjs';
 import {createWorld} from './world-panel.mjs';
-import {createRitualPanel} from './ritual-panel.mjs';
 import {createDmScreen} from './dm-screen.mjs';
 // Registro dei moduli: le release indicano disponibilità futura, non funzionalità attive.
 const modules = [
@@ -51,7 +50,7 @@ let active='home',authorized=false,service=null,demo=false,signingOut=false;
 const mailboxView={filter:'all',expanded:new Set()};
 const environment=resolveEnvironment(location);
 const preview=environment==='preview';
-let privateSession, npcPanel, refreshNameActions;
+let privateSession, npcPanel, refreshNameActions, ritualPanel, ritualModule;
 const dmScreen=createDmScreen(() => authorized && loaded && !signingOut && privateSession?.ready()?privateSession:null, openModule);
 const world=createWorld({realm:preview?'preview':location.origin,
     canWrite:()=>authorized&&loaded&&!signingOut&&privateSession?.ready(),isSession:()=>Boolean(campaign.current)});
@@ -60,7 +59,7 @@ function setPrivate(next){
  dmScreen.reset();
  world.connect(next);
  synchronizeUtility();
- ritualPanel.sync();
+ ritualPanel?.sync();
 }
 function npcAccess(){
  return authorized&&loaded&&ready&&!signingOut&&navigator.onLine&&privateSession?.ready()?privateSession:null;
@@ -77,8 +76,22 @@ try {
  localStorage.removeItem('nightmares-050-dm-rule:'+location.pathname.replace(/index[.]html$/,''));
  for(const key of ['nightmares-050-preview:pressure/v1','nightmares-050-preview:market/v1','nightmares-world-050-place'])localStorage.removeItem(key);
 } catch {}
-const ritualPanel=createRitualPanel({campaign:()=>campaign,preview,
- access:()=>authorized&&loaded&&ready&&!signingOut&&navigator.onLine?(preview||npcAccess()):null});
+function mountRituals(page){
+ if(ritualPanel){ritualPanel.mount(page);return;}
+ const notice=make('p',navigator.onLine?'Caricamento rituali…':'Rituali disponibili alla riconnessione.','work-notice');
+ page.append(notice);
+ if(!navigator.onLine)return;
+ ritualModule??=import('./ritual-panel.mjs').catch(error=>{ritualModule=null;throw error;});
+ void ritualModule.then(({createRitualPanel})=>{
+  if(!notice.isConnected||!authorized||active!=='rituals')return;
+  ritualPanel??=createRitualPanel({campaign:()=>campaign,preview,
+   access:()=>authorized&&loaded&&ready&&!signingOut&&navigator.onLine?(preview||npcAccess()):null});
+  notice.remove();
+  ritualPanel.mount(page);
+ }).catch(()=>{
+  if(notice.isConnected)notice.textContent='Rituali non disponibili. Riapri il modulo per riprovare.';
+ });
+}
 const combatPanel=createCombatPanel({realm:preview?'preview':location.origin,
  campaign:()=>campaign,present:()=>campaign.current?.state==='active'?present().map(pg=>({pg,name:campaign.players[pg].name})):[],
  ready:()=>authorized&&loaded&&ready&&navigator.onLine,openModule});
@@ -90,7 +103,7 @@ function buttonFor(m,type){const b=document.createElement('button');b.type='butt
 function updateNav(){document.querySelectorAll('.quick-nav [data-open],.bottom-nav [data-open]').forEach(b=>{const destination=utilityTools.includes(active)?'utility':active;const selected=b.dataset.open===destination||b.dataset.open===active;b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});}
 function initNav(){const q=$('quick-nav'),n=$('bottom-nav');q.replaceChildren(...quick.map(id=>buttonFor(byId(id),'quick')));n.replaceChildren(...bottom.map(id=>buttonFor(byId(id),'nav-item')));}
 function mount(parent,id){const el=make('div');el.id=id;parent.append(el);}
-function render(id,proposal){if(!authorized)return;const m=byId(id)||byId('home');const page=$('page');if(m.id==='travel'&&page.querySelector('#travel-panel'))return;if(m.id===active&&page.querySelector('#utility-page'))return;releaseUtility();active=m.id;page.replaceChildren();page.inert=false;if(!loaded){page.append(make('p','Caricamento archivio…','muted'));if(flash)page.append(make('p',flash,'work-notice'));updateNav();return;}if(m.id==='home'){page.append($('home-template').content.cloneNode(true));$('demo-control').hidden=true;updateHome();}else if(m.id==='session'){sessionPage(page);mount(page,'world-session');}else if(m.id==='players'){playerPage(page);}else if(m.id==='accounts'){accountsPage(page);}else if(m.id==='messages'){messagePage(page);}else if(m.id==='rituals'){ritualPanel.mount(page);}else if(['combat','bestiary'].includes(m.id)){const panel=make('div');panel.id='combat-module';panel.dataset.view=m.id;page.append(panel);combatPanel.repaint();}else if(m.id==='calendar'){pageHead(page,'Calendario della Ferita','Data della campagna e ricorrenze dei personaggi.');const calendar=make('div');calendar.id='master-calendar';page.append(calendar);}else if(['pressure','places'].includes(m.id)){mount(page,'world-pressure');}else if(m.id==='prices'){mount(page,'world-market');}else if(m.id==='travel'){openTravel(page);}else if(m.id==='utility'||utilityTools.includes(m.id)){openUtility(page,m,proposal);}else if(m.id==='archive'){archivePage(page);const calendar=make('div');calendar.id='master-calendar-archive';page.append(calendar);mount(page,'world-backup');}else{const back=document.createElement('button');back.className='back';back.dataset.open='home';back.textContent='← Home';const section=document.createElement('section');section.className='panel placeholder';const tag=document.createElement('span');tag.className='planned';tag.textContent='In roadmap · '+m.version;const h=document.createElement('h2');h.textContent=m.name;const p=document.createElement('p');p.textContent=m.description;const note=document.createElement('p');note.className='muted';note.textContent='Modulo predisposto. Le funzioni operative saranno implementate nella release indicata; nessun dato è stato creato.';section.append(tag,h,p,note);page.append(back,section);}if(m.id==='session'||m.id==='players'||m.id==='accounts'||m.id==='messages'){page.inert=pending||!ready;if(pending||!ready){const note=make('p',pending?'Salvataggio in attesa di conferma…':'Connessione non pronta: modifiche bloccate.','work-notice');page.prepend(note);}}calendarPanel.repaint();world.render();updateNav();window.scrollTo(0,0);}
+function render(id,proposal){if(!authorized)return;const m=byId(id)||byId('home');const page=$('page');if(m.id==='travel'&&page.querySelector('#travel-panel'))return;if(m.id===active&&page.querySelector('#utility-page'))return;releaseUtility();active=m.id;page.replaceChildren();page.inert=false;if(!loaded){page.append(make('p','Caricamento archivio…','muted'));if(flash)page.append(make('p',flash,'work-notice'));updateNav();return;}if(m.id==='home'){page.append($('home-template').content.cloneNode(true));$('demo-control').hidden=true;updateHome();}else if(m.id==='session'){sessionPage(page);mount(page,'world-session');}else if(m.id==='players'){playerPage(page);}else if(m.id==='accounts'){accountsPage(page);}else if(m.id==='messages'){messagePage(page);}else if(m.id==='rituals'){mountRituals(page);}else if(['combat','bestiary'].includes(m.id)){const panel=make('div');panel.id='combat-module';panel.dataset.view=m.id;page.append(panel);combatPanel.repaint();}else if(m.id==='calendar'){pageHead(page,'Calendario della Ferita','Data della campagna e ricorrenze dei personaggi.');const calendar=make('div');calendar.id='master-calendar';page.append(calendar);}else if(['pressure','places'].includes(m.id)){mount(page,'world-pressure');}else if(m.id==='prices'){mount(page,'world-market');}else if(m.id==='travel'){openTravel(page);}else if(m.id==='utility'||utilityTools.includes(m.id)){openUtility(page,m,proposal);}else if(m.id==='archive'){archivePage(page);const calendar=make('div');calendar.id='master-calendar-archive';page.append(calendar);mount(page,'world-backup');}else{const back=document.createElement('button');back.className='back';back.dataset.open='home';back.textContent='← Home';const section=document.createElement('section');section.className='panel placeholder';const tag=document.createElement('span');tag.className='planned';tag.textContent='In roadmap · '+m.version;const h=document.createElement('h2');h.textContent=m.name;const p=document.createElement('p');p.textContent=m.description;const note=document.createElement('p');note.className='muted';note.textContent='Modulo predisposto. Le funzioni operative saranno implementate nella release indicata; nessun dato è stato creato.';section.append(tag,h,p,note);page.append(back,section);}if(m.id==='session'||m.id==='players'||m.id==='accounts'||m.id==='messages'){page.inert=pending||!ready;if(pending||!ready){const note=make('p',pending?'Salvataggio in attesa di conferma…':'Connessione non pronta: modifiche bloccate.','work-notice');page.prepend(note);}}calendarPanel.repaint();world.render();updateNav();window.scrollTo(0,0);}
 function openTravel(page){
  const panel=make('section');
  panel.id='travel-panel';
@@ -150,7 +163,7 @@ function openModule(id,proposal,discard=false){
  clearSearch();
  dmScreen.close();
  render(id,proposal);
- ritualPanel.sync();
+ ritualPanel?.sync();
 }
 function clearSearch(){$('search').value='';$('search-results').replaceChildren();$('search-results').hidden=true;}
 function search(){const query=$('search').value.trim().toLocaleLowerCase('it');const results=$('search-results');results.replaceChildren();results.hidden=!query;if(!query)return;const found=modules.filter(m=>(m.name+' '+m.description).toLocaleLowerCase('it').includes(query));for(const m of found){const b=document.createElement('button');b.type='button';b.dataset.open=m.id;const name=document.createElement('span');name.textContent=m.name;const v=document.createElement('span');v.className='muted';v.textContent=m.version;b.append(name,v);results.append(b);}if(!found.length){const p=document.createElement('p');p.className='muted';p.textContent='Nessun modulo corrispondente.';results.append(p);}}
@@ -169,8 +182,8 @@ document.addEventListener('keydown',e=>{if(authorized&&e.key==='/'&&!['INPUT','T
 let archiveDraft=null,archiveStatus='',mailDraft={to:'',text:''};
 let campaign={...initialState(),revision:0}, review=null, flash='', ready=false, pending=false, loaded=false, epoch=0;
 const now=()=>service?.now()??Date.now();
-function connection(ok){ready=ok;if(!ok&&!preview)dmScreen.close();status(ok?(preview?'Archivio locale · TEST':'Archivio reale · sessioni e comunicazioni'):(preview?'Non disponibile':'Non pronto'),ok?(preview?'preview':'online'):'offline');if(authorized)render(active);combatPanel.sync();synchronizeUtility();ritualPanel.sync();}
-function receive(next){if(!authorized)return;if(loaded&&next.revision<campaign.revision)return;if(loaded&&next.revision===campaign.revision){next=mergeJoins(campaign,mergeReceipts(campaign,next));if(canonical(next)===canonical(campaign))return;}if(review){review=null;flash='Dati modificati: ricontrolla il riepilogo.';}if(archiveDraft&&canonical(archiveDraft.before)!==canonical(next)){archiveDraft=null;archiveStatus='Archivio modificato: seleziona nuovamente il backup.';}campaign=next;loaded=true;render(active);combatPanel.sync();ritualPanel.sync();}
+function connection(ok){ready=ok;if(!ok&&!preview)dmScreen.close();status(ok?(preview?'Archivio locale · TEST':'Archivio reale · sessioni e comunicazioni'):(preview?'Non disponibile':'Non pronto'),ok?(preview?'preview':'online'):'offline');if(authorized)render(active);combatPanel.sync();synchronizeUtility();ritualPanel?.sync();}
+function receive(next){if(!authorized)return;if(loaded&&next.revision<campaign.revision)return;if(loaded&&next.revision===campaign.revision){next=mergeJoins(campaign,mergeReceipts(campaign,next));if(canonical(next)===canonical(campaign))return;}if(review){review=null;flash='Dati modificati: ricontrolla il riepilogo.';}if(archiveDraft&&canonical(archiveDraft.before)!==canonical(next)){archiveDraft=null;archiveStatus='Archivio modificato: seleziona nuovamente il backup.';}campaign=next;loaded=true;render(active);combatPanel.sync();ritualPanel?.sync();}
 function errorMessage(msg){flash=msg;const n=$('work-notice');if(n)n.textContent=msg;else if(authorized)render(active);else loginStatus(msg,true);}
 const labels={ATTENDANCE_CHANGED:'Presenze cambiate: verifica il nuovo elenco prima di avviare.',LEVEL_NOT_ELIGIBLE:'EXP insufficienti o livello non valido.',INVALID_SESSION_STATE:'La sessione non è più nello stato atteso.',MESSAGE_LIMIT:'Limite delle consegne raggiunto.',INVALID_MESSAGE:'Testo non valido (1–500 caratteri).',UNBOUND_RECIPIENT:'Destinatario non attivo o non associato.',INVALID_RECIPIENTS:'Seleziona i destinatari.',INVALID_ARCHIVE_REASON:'Motivo di archiviazione non valido.',INACTIVE_PLAYER:'Personaggio archiviato.',BINDING_EXISTS:'Account o personaggio già associato. Revoca prima l’associazione precedente.',INVALID_UID:'UID non valido o riservato.',BINDING_CHANGED:'Associazione già modificata.',UNKNOWN_PLAYER:'Personaggio non disponibile.',ROSTER_LOCKED:'Anagrafica bloccata durante una sessione.',ROSTER_FULL:'Sono già presenti sette PG.',QUORUM_NOT_MET:'Servono almeno cinque presenti.',INVALID_PLAYER:'Controlla nome, livello ed EXP.',INVALID_XP:'Inserisci EXP interi non negativi.',INVALID_LEVEL:'Inserisci un livello intero positivo.',NO_PARTICIPANTS:'Indica almeno un partecipante.',INVALID_SESSION:'Inserisci un titolo valido.'};
 const make=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e;};
@@ -284,6 +297,6 @@ $('logout').addEventListener('click',async()=>{
 if(preview){$('preview-banner').hidden=false;session(true);try{service=previewStore(receive,connection,errorMessage);calendarPanel.connect(previewCalendar());combatPanel.connect(previewCombat());}catch{connection(false);errorMessage('Anteprima non disponibile: apri dal server locale con un browser compatibile.');}}
 else if(environment==='campaign'){$('real-banner').hidden=false;try{const {connect}=await import('./candidate-cloud.js');service=await connect((ok,store,publish)=>{if(!ok)setPrivate(null);session(ok);calendarPanel.connect(store);combatPanel.connect(publish);},receive,connection,errorMessage,setPrivate);$('login-button').disabled=false;loginStatus('Accedi con l’account Master.');}catch{loginStatus('Configurazione cloud non disponibile.',true);}}
 else{loginStatus('Origine non autorizzata. Apri l’anteprima su localhost con ?preview=1. Non inserire credenziali.',true);}
-window.addEventListener('online',()=>{calendarPanel.repaint();combatPanel.sync();world.render();synchronizeUtility();ritualPanel.sync();});
-window.addEventListener('offline',()=>{if(!preview)dmScreen.close();calendarPanel.repaint();combatPanel.sync();world.render();synchronizeUtility();ritualPanel.sync();});
+window.addEventListener('online',()=>{calendarPanel.repaint();combatPanel.sync();world.render();synchronizeUtility();if(active==='rituals'&&!ritualPanel)render(active);ritualPanel?.sync();});
+window.addEventListener('offline',()=>{if(!preview)dmScreen.close();calendarPanel.repaint();combatPanel.sync();world.render();synchronizeUtility();ritualPanel?.sync();});
 setInterval(tick,250);
