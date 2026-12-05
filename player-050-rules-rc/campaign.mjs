@@ -1,5 +1,6 @@
 import { createInviteDialog } from './invite-dialog.mjs';
 import { createMailDialog } from './mail-dialog.mjs';
+import { cloudRitualNotices, createRitualNotices, previewRitualNotices } from './ritual-notices.mjs';
 
 import { cloudPlayerCalendar, playerCalendar, previewPlayerCalendar } from './calendar-panel.mjs';
 import { DEPLOYMENT, assertFirebaseConfig, resolveDeployment } from './deployment.mjs';
@@ -16,6 +17,7 @@ const mail = byId('campaign-mail');
 const mailLink = byId('campaign-mail-link');
 const messages = byId('campaign-messages');
 const session = byId('campaign-session');
+const rituals = createRitualNotices(byId('campaign-rituals'));
 const path = location.pathname.replace(/index\.html$/, '');
 const environment = resolveDeployment(location, 'player');
 const previewMode = environment === 'preview';
@@ -125,6 +127,7 @@ function renderIdentity(state, account) {
     calendar.setIdentity(account, live ? character : null, calendarSource);
     setPlace(account,live ? character.id:null);
     combat.setIdentity(account, live ? character : null, combatSource);
+    rituals.setIdentity(live ? account : null, live ? character.id : null);
     if (live) {
         status.textContent = `${character.name} · Livello ${character.level} · Campagna sincronizzata`;
         sessionValue(offlineKey, JSON.stringify({ uid: account, character: { id: character.id, name: character.name } }));
@@ -207,6 +210,7 @@ function renderSession(state) {
     if (session.hidden || state.status !== 'ready') {
         invitationDialog.close();
         combat.setSession(null);
+        rituals.setSession(null);
     }
     if (session.hidden) return;
     if (state.status !== 'ready') {
@@ -219,7 +223,9 @@ function renderSession(state) {
         if (eligibility(level, xp)) session.append(paragraph('Puoi avanzare di livello! Chiedi conferma al Master.'));
     } else session.append(paragraph('EXP non ancora sincronizzati.'));
     const entries = Object.entries(state.invites);
-    combat.setSession(entries.find(([, invite]) => invite.state === 'active' && invite.joined)?.[0] ?? null);
+    const active = entries.find(([, invite]) => invite.state === 'active' && invite.joined)?.[0] ?? null;
+    combat.setSession(active);
+    rituals.setSession(active);
     const lobby = entries.find(([, invite]) => invite.state === 'lobby');
     invitationDialog.show(lobby ? { id: lobby[0], joined: lobby[1].joined } : null, `${uid}:${identity?.id}`);
     for (const [, invite] of entries) {
@@ -239,6 +245,7 @@ async function setupPreview() {
         import(masterModules + 'messages.js'), import(masterModules + 'shared-session.js'),
     ]);
     const archive = openPreviewArchive();
+    rituals.connect(previewRitualNotices(archive));
     let selected = null;
     let refreshId = 0;
     eligibility = sessions.levelEligible;
@@ -311,6 +318,7 @@ async function setupCloud() {
     const auth = authSdk.initializeAuth(app, { persistence: authSdk.browserSessionPersistence });
     dbSdk.forceWebSockets();
     const db = dbSdk.getDatabase(app);
+    rituals.connect(cloudRitualNotices(dbSdk, db, auth, emulator ? 'http://127.0.0.1:9000/?ns=' + demo.projectId : config.firebaseConfig.databaseURL));
     if (emulator) {
         authSdk.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
         dbSdk.connectDatabaseEmulator(db, '127.0.0.1', 9000);

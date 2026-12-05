@@ -1,6 +1,6 @@
 const PREFIX='twotn-player-rules:'+self.registration.scope+':';
-const CACHE=PREFIX+'p0-1-070-rc';
-const ASSETS=['./index.html','./campaign.mjs','./calendar.mjs','./calendar-panel.mjs','./combat-indicator.mjs','./deployment.mjs','./invite-dialog.mjs','./mail-dialog.mjs','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const CACHE=PREFIX+'p0-1-080-ritual';
+const ASSETS=['./index.html','./campaign.mjs','./calendar.mjs','./calendar-panel.mjs','./combat-indicator.mjs','./deployment.mjs','./invite-dialog.mjs','./mail-dialog.mjs','./ritual-notices.mjs','./ritual-exchange.mjs','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 const INDEX=new URL('./index.html',self.registration.scope).href;
 self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);try{await cache.addAll(ASSETS.map(url=>new Request(new URL(url,self.registration.scope),{cache:'reload'})))}catch(e){await caches.delete(CACHE);throw e}})()));
 // First install activates naturally. Upgrades wait for explicit user consent (or closing all old clients).

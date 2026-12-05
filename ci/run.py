@@ -226,6 +226,15 @@ def firebase(logs, lab=None, chrome=None):
         capture([node, executable, "emulators:exec", "--project", FIXTURES["demo_project"], "--only",
                  "database", "--config", work / "firebase.json", "node --test --test-reporter=tap test-ritual-rules.mjs"],
                 ritual_log, cwd=work, env=env, timeout=180)
+        assisted_log = logs / "firebase-assisted-rituals.tap"
+        capture([sys.executable, "-B", CI / "rules/assisted_ritual_rules.py", work / "ritual.rules.json",
+                 work / "assisted-ritual.rules.json"], logs / "firebase-assisted-ritual-projection.log")
+        shutil.copyfile(work / "assisted-ritual.rules.json", logs / "assisted-ritual.rules.json")
+        shutil.copyfile(CI / "rules/test-assisted-ritual-rules.mjs", work / "test-assisted-ritual-rules.mjs")
+        shutil.copyfile(ROOT / "player-050-rules-rc/ritual-exchange.mjs", work / "ritual-exchange.mjs")
+        capture([node, executable, "emulators:exec", "--project", FIXTURES["demo_project"], "--only",
+                 "database", "--config", work / "firebase.json", "node --test --test-reporter=tap test-assisted-ritual-rules.mjs"],
+                assisted_log, cwd=work, env=env, timeout=180)
         auth_log = logs / "firebase-b06d3-auth.log"
         if lab:
             web_sdk = work / "node_modules/firebase"
@@ -244,7 +253,8 @@ def firebase(logs, lab=None, chrome=None):
             "firebase_combat": tap(combat_log, SUITES["expected"]["firebase_combat"]),
             "firebase_world": tap(world_log, SUITES["expected"]["firebase_world"]),
             "firebase_npcs": tap(npc_log, SUITES["expected"]["firebase_npcs"]),
-            "firebase_rituals": tap(ritual_log, SUITES["expected"]["firebase_rituals"])}, {
+            "firebase_rituals": tap(ritual_log, SUITES["expected"]["firebase_rituals"]),
+            "firebase_assisted_rituals": tap(assisted_log, SUITES["expected"]["firebase_assisted_rituals"])}, {
         "node": actual_node, "java": java, "emulator": EMULATOR_VERSION, "emulator_sha256": EMULATOR_SHA,
         "npm_lock_sha256": hash_bytes(lock), **package_versions,
     }
@@ -330,6 +340,9 @@ def browser(logs, executable):
     npc_log = logs / "playwright-npcs.log"
     capture([sys.executable, "-B", CI / "rules/test_npc_ui.py", "--chrome", chrome,
              "--screens", logs / "screens" / "npcs"], npc_log, env=env)
+    ritual_log = logs / "playwright-assisted-rituals.log"
+    capture([sys.executable, "-B", CI / "rules/test_assisted_ritual_ui.py", "--chrome", chrome,
+             "--screens", logs / "screens" / "rituals"], ritual_log, env=env)
     counts = {"browser_packaged": 9, "browser_extended": extended["PASS"], "browser_migration": 1,
             **player_checks(player_log, "browser_b06d3"), **player_checks(ux_log, "browser_ux_0052"),
             **player_checks(mail_log, "browser_ux_009"), **player_checks(calendar_log, "browser_calendar"),
@@ -339,7 +352,8 @@ def browser(logs, executable):
             **player_checks(ergonomics_log, "browser_combat_ergonomics"),
             **player_checks(invitation_log, "browser_combat_invitation"),
             **player_checks(world_log, "browser_world"), "travel_ui": travel_scenarios,
-            **player_checks(utility_log, "utility_ui"), **player_checks(npc_log, "npc_ui")}
+            **player_checks(utility_log, "utility_ui"), **player_checks(npc_log, "npc_ui"),
+            **player_checks(ritual_log, "browser_assisted_rituals")}
     return counts, {"playwright": actual, "travel_acceptance": travel_criteria}
 
 
