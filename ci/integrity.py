@@ -158,8 +158,13 @@ def review_new_files():
         "ci/rules/ritual-fixtures.mjs", "ci/rules/test-rituals.mjs", "ci/rules/test-ritual-rules.mjs",
         "ci/integrity.py", "ci/run.py", "ci/suites.json",
     }
-    ritual_delta = set(git("diff", "--name-only", approved_070).decode().splitlines()) | untracked
+    approved_ritual = "5793e9ef6d90e252de9267b7d08f1935c9cee7d8"
+    git("merge-base", "--is-ancestor", approved_ritual, "HEAD")
+    ritual_delta = set(git("diff", "--name-only", approved_070, approved_ritual).decode().splitlines())
     require(ritual_delta <= ritual_files, "File outside the M011.1 qualification scope modified")
+    remediation_files = {"ci/firebase/package-lock.json", "ci/integrity.py", "MISSION-011.1-R1-REPORT.md"}
+    remediation_delta = set(git("diff", "--name-only", approved_ritual).decode().splitlines()) | untracked
+    require(remediation_delta <= remediation_files, "File outside the M011.1-R1 remediation scope modified")
     private_assets = {"rules-data.mjs", "defects-data.mjs", "prices-data.mjs", "FONTI-REGOLE.md"}
     for path in (ROOT / 'alpha-050-rules-rc').rglob('*'):
         require(path.name not in private_assets, f"Static P0 content remains: {path.name}")
@@ -182,7 +187,8 @@ def review_new_files():
                   for folder in ("alpha-050-rules-rc", "player-050-rules-rc")
                   for path, digest in tuple(icons.items()) if path.startswith("player-200-b06d3-rc/")})
     from common import hash_bytes
-    for filename in sorted(added | changed | release_delta | utility_delta | npc_delta | delta_070 | ritual_delta):
+    reviewed = added | changed | release_delta | utility_delta | npc_delta | delta_070 | ritual_delta | remediation_delta
+    for filename in sorted(reviewed):
         path = PurePosixPath(filename)
         require(not set(path.parts) & {"node_modules", "__pycache__", ".cache", ".firebase"}, f"Unexpected build output: {filename}")
         require(path.suffix not in {".zip", ".log", ".tap", ".jar", ".bak"}, f"Unexpected artifact: {filename}")
